@@ -8,6 +8,12 @@ from fastapi import APIRouter, Depends
 
 from ..db import get_db
 from ..errors import ApiError, ok
+from ..responses import (
+    BootstrapOut,
+    CategoryMetaOut,
+    Envelope,
+    ProductDetailOut,
+)
 from ..security import current_uid
 from ..serializers import comment_out, item_out, offer_brief, order_out, review_out, user_out
 
@@ -22,12 +28,13 @@ def _meta() -> dict:
     return {"categories": CATEGORIES, "conditions": CONDITIONS, "modes": MODES}
 
 
-@router.get("/categories", summary="分类 / 成色 / 流转方式枚举")
+@router.get("/categories", response_model=Envelope[CategoryMetaOut], summary="分类 / 成色 / 流转方式枚举")
 def categories():
     return ok(_meta())
 
 
-@router.get("/products/{product_id}", summary="同款商品详情与全部卖家挂单")
+@router.get("/products/{product_id}", response_model=Envelope[ProductDetailOut],
+            summary="同款商品详情与全部卖家挂单")
 def product_detail(product_id: str, uid: str = Depends(current_uid)):
     with get_db() as conn:
         product = conn.execute(
@@ -56,7 +63,8 @@ def product_detail(product_id: str, uid: str = Depends(current_uid)):
     })
 
 
-@router.get("/bootstrap", summary="当前用户的全量数据快照（前端内存缓存用）")
+@router.get("/bootstrap", response_model=Envelope[BootstrapOut],
+            summary="当前用户的全量数据快照（前端内存缓存 / 离线种子用）")
 def bootstrap(uid: str = Depends(current_uid)):
     with get_db() as conn:
         me = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
@@ -68,7 +76,8 @@ def bootstrap(uid: str = Depends(current_uid)):
             """SELECT i.*, u.name AS seller_name FROM items i JOIN users u ON u.id = i.seller_id
                ORDER BY i.created_at DESC""")]
         orders = [order_out(r) for r in conn.execute(
-            """SELECT o.*, b.name AS buyer_name, b.avatar AS buyer_avatar,
+            """SELECT o.*, (SELECT condition FROM items WHERE id = o.item_id) AS item_condition,
+                      b.name AS buyer_name, b.avatar AS buyer_avatar,
                       s.name AS seller_name, s.avatar AS seller_avatar,
                       r.id AS review_id, r.stars AS review_stars, r.content AS review_content,
                       r.created_at AS review_created_at

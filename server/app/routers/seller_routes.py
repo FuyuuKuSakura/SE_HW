@@ -7,6 +7,14 @@ from fastapi import APIRouter, Depends, Query
 
 from ..db import get_db
 from ..errors import ApiError, ok
+from ..responses import (
+    Envelope,
+    SellerItemPageOut,
+    SellerProfileOut,
+    SellerReviewsPageOut,
+    SellerStatsOut,
+    SoldPageOut,
+)
 from ..security import current_uid
 from ..serializers import item_out, review_out, user_out
 
@@ -44,7 +52,8 @@ def _tags_map(conn, review_ids: list[str]) -> dict[str, list[str]]:
     return out
 
 
-@router.get("/sellers/{seller_id}/profile", summary="卖家主页资料与统计")
+@router.get("/sellers/{seller_id}/profile", response_model=Envelope[SellerProfileOut],
+            summary="卖家主页资料与统计")
 def seller_profile(seller_id: str, uid: str = Depends(current_uid)):
     with get_db() as conn:
         user = conn.execute("SELECT * FROM users WHERE id = ?", (seller_id,)).fetchone()
@@ -67,7 +76,8 @@ def seller_profile(seller_id: str, uid: str = Depends(current_uid)):
     return ok(data)
 
 
-@router.get("/sellers/{seller_id}/items", summary="卖家在售商品")
+@router.get("/sellers/{seller_id}/items", response_model=Envelope[SellerItemPageOut],
+            summary="卖家在售商品")
 def seller_items(
     seller_id: str,
     status: str = Query("on_sale", pattern="^(on_sale|reserved|sold|off_shelf|all)$"),
@@ -95,7 +105,8 @@ def seller_items(
                "total": total, "hasMore": page * page_size < total})
 
 
-@router.get("/sellers/{seller_id}/sold", summary="卖家已完成的交易（含捐赠）")
+@router.get("/sellers/{seller_id}/sold", response_model=Envelope[SoldPageOut],
+            summary="卖家已完成的交易（含捐赠）")
 def seller_sold(
     seller_id: str,
     page: int = Query(1, ge=1),
@@ -133,7 +144,8 @@ def seller_sold(
                "total": total, "hasMore": page * page_size < total})
 
 
-@router.get("/sellers/{seller_id}/reviews", summary="卖家收到的交易评价（含标签计数）")
+@router.get("/sellers/{seller_id}/reviews", response_model=Envelope[SellerReviewsPageOut],
+            summary="卖家收到的交易评价（含标签计数）")
 def seller_reviews(
     seller_id: str,
     page: int = Query(1, ge=1),
@@ -173,7 +185,7 @@ def seller_reviews(
     })
 
 
-@router.get("/seller/stats", summary="当前用户的工作台数据卡")
+@router.get("/seller/stats", response_model=Envelope[SellerStatsOut], summary="当前用户的工作台数据卡")
 def my_seller_stats(uid: str = Depends(current_uid)):
     with get_db() as conn:
         stat = _stats(conn, uid)

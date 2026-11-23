@@ -58,6 +58,7 @@ def item_out(row: Row | dict) -> dict:
         "location": r.get("location"),
         "status": r["status"],
         "createdAt": r["created_at"],
+        "updatedAt": r.get("updated_at") or r["created_at"],
     }
 
 
@@ -117,12 +118,20 @@ def order_out(row: Row | dict) -> dict:
         "mode": r["mode"],
         "buyerId": r["buyer_id"],
         "sellerId": r["seller_id"],
+        "buyerName": r.get("buyer_name"),
+        "sellerName": r.get("seller_name"),
         "buyer": _user_brief({"buyer_id": r["buyer_id"], "buyer_name": r.get("buyer_name"),
                               "buyer_avatar": r.get("buyer_avatar")}),
         "seller": _user_brief({"seller_id": r["seller_id"], "seller_name": r.get("seller_name"),
                                "seller_avatar": r.get("seller_avatar")}),
         "price": r["price"],
-        "item": {"id": r["item_id"], "title": r["title_snap"], "img": r.get("img_snap")},
+        "item": {
+            "id": r["item_id"],
+            "title": r["title_snap"],
+            "img": r.get("img_snap"),
+            "price": r["price"],
+            "condition": r.get("item_condition"),
+        },
         "tradeMethod": r["trade_method"],
         "message": r.get("message"),
         "status": r["status"],

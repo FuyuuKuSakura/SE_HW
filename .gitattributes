@@ -1,0 +1,42 @@
+# 统一文本换行，避免 Windows / macOS 互相制造整文件 diff。
+* text=auto eol=lf
+
+# Windows 启动脚本在 Windows 检出时使用 CRLF；仓库内仍按 LF 规范化。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+*.sh text eol=lf
+Makefile text eol=lf
+*.py text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+*.sql text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.txt text eol=lf
+
+# 二进制文件不做换行/文本 diff。
+*.db binary
+*.db-wal binary
+*.db-shm binary
+*.db-journal binary
+*.sqlite binary
+*.sqlite3 binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.zip binary
+*.gz binary

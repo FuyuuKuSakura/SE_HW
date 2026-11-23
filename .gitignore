@@ -1,0 +1,58 @@
+# macOS / Windows OS metadata（不会删除已有 .DS_Store，只是不再纳入版本控制）
+.DS_Store
+**/.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Python 虚拟环境与字节码
+.venv/
+**/.venv/
+venv/
+**/venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# 运行时数据库（seed/reset 会重新生成）
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# 测试与运行产物
+api_test_report.txt
+server/artifacts/
+run_test.txt
+run_seed.txt
+run_test_exit.txt
+*.log
+*.tmp
+*.temp
+
+# Node 依赖 / 前端工具产物
+node_modules/
+**/node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# 本地环境变量
+.env
+.env.*
+!.env.example
+
+# 编辑器临时文件
+*.swp
+*.swo
+*~
+*.orig
+*.rej

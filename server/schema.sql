@@ -1,4 +1,4 @@
--- 专专 · 校园二手物品流转平台
+-- 传传 · 校园二手物品流转平台
 -- SQLite schema v2，对应 api.md v2 契约
 -- 执行方式：sqlite3 zzj.db < schema.sql   或由 app/db.py 自动执行
 
@@ -43,13 +43,14 @@ CREATE TABLE IF NOT EXISTS items (
   status         TEXT NOT NULL DEFAULT 'on_sale'
                  CHECK (status IN ('on_sale', 'reserved', 'sold', 'off_shelf')),
   created_at     TEXT NOT NULL,
+  updated_at     TEXT,
   -- 业务不变量：出售必定价 > 0，捐赠必 0 元
   CHECK ((mode = 'sale' AND price > 0) OR (mode = 'donate' AND price = 0))
 );
 
 -- ---------------------------------------------------------------- 订单
 CREATE TABLE IF NOT EXISTS orders (
-  id           TEXT PRIMARY KEY,               -- ZZ20261021001
+  id           TEXT PRIMARY KEY,               -- ZZ20261021A1B2C3
   item_id      TEXT NOT NULL REFERENCES items(id),
   product_id   TEXT NOT NULL,
   mode         TEXT NOT NULL CHECK (mode IN ('sale', 'donate')),
@@ -112,6 +113,47 @@ BEGIN
     WHEN (SELECT parent_id FROM comments WHERE id = NEW.parent_id) IS NOT NULL
     THEN RAISE(ABORT, '40902: 不允许三级评论')
   END;
+END;
+
+-- ---------------------------------------------------------------- 数据库不变量
+-- 同一挂单最多只能有一个进行中的订单（pending / trading）。
+-- 应用层已经用条件 UPDATE 防抢单，这条触发器是最后一道防线。
+CREATE TRIGGER IF NOT EXISTS trg_orders_no_duplicate_active
+BEFORE INSERT ON orders
+WHEN NEW.status IN ('pending', 'trading')
+ AND EXISTS (
+   SELECT 1 FROM orders
+   WHERE item_id = NEW.item_id AND status IN ('pending', 'trading')
+ )
+BEGIN
+  SELECT RAISE(ABORT, '40900: 该挂单已有进行中的订单');
+END;
+
+-- 已完成 / 已取消是终态，不允许再改回去。
+CREATE TRIGGER IF NOT EXISTS trg_orders_terminal_state
+BEFORE UPDATE OF status ON orders
+WHEN OLD.status IN ('completed', 'cancelled') AND NEW.status <> OLD.status
+BEGIN
+  SELECT RAISE(ABORT, '40900: 已结束的订单不能再变更状态');
+END;
+
+-- 没有已完成订单时，不能把挂单标成已售出。
+CREATE TRIGGER IF NOT EXISTS trg_items_sold_requires_completed_order
+BEFORE UPDATE OF status ON items
+WHEN NEW.status = 'sold'
+ AND NOT EXISTS (
+   SELECT 1 FROM orders WHERE item_id = NEW.id AND status = 'completed'
+ )
+BEGIN
+  SELECT RAISE(ABORT, '40900: 没有已完成订单，不能把挂单标记为已售出');
+END;
+
+-- 种子数据或直接 SQL 插入时自动补齐 updated_at。
+CREATE TRIGGER IF NOT EXISTS trg_items_updated_at_insert
+AFTER INSERT ON items
+WHEN NEW.updated_at IS NULL
+BEGIN
+  UPDATE items SET updated_at = NEW.created_at WHERE id = NEW.id;
 END;
 
 -- ---------------------------------------------------------------- 索引

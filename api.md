@@ -1,30 +1,98 @@
-# 专专 · 二手物品流转管理系统 API 契约
+# 传传 · 校园二手流转平台 API 契约
 
-版本：v2（第二轮前端迭代）
-更新日期：2026-10-27
+- 产品版本：0.0.2
+- API 版本：v2（服务端 `2.0.0`，前缀 `/api/v1`）
+- 更新日期：2026-11-23
+- 实现：FastAPI + SQLite（`server/`）
+- 在线调试：启动后端后打开 `http://127.0.0.1:8000/docs`
 
-## 1. 说明
+本文描述**已经实现**的 HTTP 契约，不是待实现的设计稿。字段名、枚举、错误码与状态流转均以 `server/app` 中的路由、序列化器和 `server/schema.sql` 为准；Swagger 文档由同一份代码生成。
 
-本文档描述系统接入真实后端时的 HTTP 接口契约，对应交付的纯前端 demo `index.html`。
+---
 
-当前 demo 仍然是**单文件、无后端、无数据库**：所有数据保存在浏览器 `localStorage` 中，键为 `zz_demo_v2`。页面内部用同步 `store` / 查询函数读写，函数语义与本文接口一一对应；接入后端时，把本地函数替换为 `fetch` 调用即可，页面层不需要重写。
+## 1. 系统与数据流
 
-- Demo 入口：`index.html`
-- 预置账号：`naiwa` / `123456`（不校验，仅展示）
-- 数据存储键：`zz_demo_v2`（旧键 `zz_demo_v1` 会自动迁移）
-- 初始数据：41 件商品、13 笔订单、16 条评论、6 个卖家
-- 默认版本：`0.0.1`；版本记录见 `CHANGELOG.md` 和站内 `#/changelog`
+### 1.1 运行入口
 
-### 1.1 v2 变更摘要
-
-| 变更 | 说明 |
+| 入口 | 说明 |
 | --- | --- |
-| 同款多卖家 | Item 增加 `productId`，新增商品聚合、同款在售和“我也有一件” |
-| 捐赠 | Item / Order 增加 `mode`（`sale` / `donate`），捐赠 0 元、仅自提 |
-| 商品评论 | 新增 Comment 模型与评论增删查接口，支持一条卖家回复 |
-| 近似搜索 | `GET /items` 增加 `match=fuzzy\|exact`、`minScore`、`score`、`matchType` |
-| 卖家主页 | 新增卖家资料、在售、已售、评价风评聚合接口 |
-| 数据迁移 | v1 商品补 `productId` / `mode`，订单补快照，新增评论集合 |
+| `GET /app` | 同源返回仓库根目录的 `index.html` |
+| `GET /offline-seed.js` | 同源返回离线种子（`/app/offline-seed.js` 为别名） |
+| `GET /docs` | Swagger UI，可直接发请求 |
+| `GET /api/v1/*` | 业务接口 |
+| 根目录 `offline-seed.js` | 离线种子脚本，定义 `window.CC_OFFLINE_SEED` |
+
+后端启动时会幂等重放 schema（建表、补列、索引与触发器），**仅当数据库为空**时灌入种子数据。正常重启不会清空已有数据。需要重置时显式执行 `python seed.py`。
+
+### 1.2 在线 / 离线双模式
+
+前端优先使用在线 API。两种模式的数据来源必须明确区分：
+
+**在线模式**
+
+1. `POST /api/v1/auth/login` 取得 token；
+2. `GET /api/v1/bootstrap` 取得当前用户的全量快照，写入前端内存缓存；
+3. 所有读写都走 `/api/v1`，写操作成功后重新拉取 `/bootstrap`；
+4. 登录页显示“后端已连接”，进入后无离线横幅。
+
+**离线模式**
+
+1. 页面通过 `<script src="offline-seed.js">` 载入 `window.CC_OFFLINE_SEED`；
+2. 以该快照初始化内存缓存，改动写入浏览器 `localStorage`；
+3. 页头显示“离线模式”横幅，本机改动只保存在浏览器；
+4. 离线写入不会发送到服务端，也不会伪装成在线成功。
+
+在线请求失败时返回真实错误并提示用户，**不会把写操作静默改写到本地存储**。离线种子只在 `file://` 打开或启动时确认 API 不可用时使用，避免同一会话混用两套数据。
+
+### 1.3 `/bootstrap` 与 `offline-seed.js`
+
+`GET /api/v1/bootstrap` 的 `data` 是前端内存缓存的完整快照：
+
+```json
+{
+  "user": {},
+  "users": [],
+  "items": [],
+  "orders": [],
+  "comments": [],
+  "reviews": [],
+  "categories": [],
+  "conditions": [],
+  "modes": []
+}
+```
+
+`offline-seed.js` 由 `server/export_offline_seed.py` 从后端种子生成，必须直接赋值一个与上面**同构**的对象（不包含 `code` / `message` 外层）：
+
+```javascript
+window.CC_OFFLINE_SEED = {
+  user: { /* User */ },
+  users: [ /* User[] */ ],
+  items: [ /* Item[] */ ],
+  orders: [ /* Order[] */ ],
+  comments: [ /* Comment[]，平铺，回复通过 parentId 关联 */ ],
+  reviews: [ /* Review[] */ ],
+  categories: ["数码", "家电", "家具", "图书", "服饰", "运动", "其他"],
+  conditions: ["99新", "95新", "9成新", "8成新", "7成新"],
+  modes: [{ "key": "sale", "label": "出售" }, { "key": "donate", "label": "捐赠" }]
+};
+```
+
+快照口径：
+
+| 字段 | 口径 |
+| --- | --- |
+| `user` | 当前登录用户 |
+| `users` | 全部用户，按 `id` 升序 |
+| `items` | 全部挂单（含他人、含非在售），按 `createdAt` 倒序 |
+| `orders` | 只包含当前用户作为买家或卖家的订单，按 `createdAt` 倒序 |
+| `comments` | 全部评论，平铺；一级评论和卖家回复都通过 `parentId` 关联 |
+| `reviews` | 全部交易评价，按 `createdAt` 倒序 |
+| `categories` / `conditions` / `modes` | 与 `GET /categories` 一致 |
+
+`/bootstrap` 是联调扩展接口，不分页，适合演示规模。种子规模为 6 个用户、30 个同款、41 条挂单、13 笔订单、16 条评论。
+
+---
 
 ## 2. 通用约定
 
@@ -36,14 +104,17 @@
 | 编码 | UTF-8 |
 | 请求体 | `application/json` |
 | 鉴权 | `Authorization: Bearer <token>` |
-| 时间格式 | ISO 8601，带时区，例如 `2026-10-27T18:30:00+08:00` |
-| 金额 | 整数，单位为元；捐赠商品固定为 `0` |
-| ID | 字符串，服务端生成，客户端不要假设格式 |
-| 分页 | 默认 `page=1`、`pageSize=12`，最大 50 |
+| token 来源 | `POST /auth/login`；演示环境使用 HMAC 签名，不是 JWT |
+| 时间 | ISO 8601 字符串，带时区偏移，例如 `2026-10-27T12:48:00+08:00` |
+| 金额 | 整数，单位元；捐赠固定为 `0` |
+| ID | 字符串，服务端生成；客户端不要解析格式 |
+| 分页 | `page` 从 1 开始，`pageSize` 默认 12、最大 50 |
+
+需要登录的接口在缺少 token 时返回 `40100`，token 签名不合法时返回 `40101`。`GET /auth/accounts` 与 `GET /categories` 不需要登录。
 
 ### 2.2 响应包
 
-所有接口统一返回：
+成功和业务失败都使用同一外层：
 
 ```json
 {
@@ -53,11 +124,38 @@
 }
 ```
 
-`code = 0` 表示成功；非 0 时 `data` 为 `null`，`message` 为可直接展示的错误信息。
+```json
+{
+  "code": 40901,
+  "message": "挂单当前状态为 reserved，不可下单",
+  "data": null
+}
+```
 
-### 2.3 分页
+- `code === 0` 表示成功。
+- 业务失败时 `data` 为 `null`，HTTP 状态码同步设置。
+- 参数校验失败统一为 `40002`，`message` 可直接展示。
+- 框架级 404 / 405 也会被包装，`code` 为 `HTTP 状态码 × 100`（例如未知路径 `40400`、方法不允许 `40500`）。
 
-列表接口统一返回：
+### 2.3 错误码
+
+| code | HTTP | 触发场景 |
+| --- | --- | --- |
+| 40002 | 400 | 请求体字段缺失、类型错误、枚举非法、价格非法、评论长度非法等 |
+| 40100 | 401 | 缺少 `Authorization: Bearer <token>` |
+| 40101 | 401 | token 签名无效 |
+| 40300 | 403 | 无权限：编辑他人挂单、对自己的挂单下单、非交易双方查看订单、买家确认订单等 |
+| 40301 | 403 | 无权操作该资源：非卖家回复评论、删除他人评论 |
+| 40400 | 404 | 用户、挂单、同款、订单、评论不存在 |
+| 40900 | 409 | 当前状态不允许该操作：重复确认、重复评价、编辑已预订/已售挂单等 |
+| 40901 | 409 | 挂单不可下单（已预订、已售出、已下架或并发抢单失败） |
+| 40902 | 409 | 评论重复提交：同一评论已有卖家回复、尝试三级评论 |
+| 40903 | 409 | 捐赠订单选择了快递 |
+| 50000 | 500 | 服务端内部错误；数据库约束冲突会被翻译为 `40900` / `40002`，不直接暴露 SQL 细节 |
+
+### 2.4 分页结构
+
+分页接口返回：
 
 ```json
 {
@@ -69,24 +167,9 @@
 }
 ```
 
-### 2.4 错误码
+`GET /items/mine` 和 `GET /orders` 返回数组，不分页。
 
-| code | HTTP | 含义 |
-| --- | --- | --- |
-| 0 | 200 | 成功 |
-| 40001 | 400 | 参数缺失或格式错误 |
-| 40002 | 400 | 评论内容为空、超过 200 字或包含非法内容 |
-| 40100 | 401 | 未登录或 token 失效 |
-| 40300 | 403 | 无权限（不是商品 / 订单 / 评论的归属人） |
-| 40301 | 403 | 无权删除该评论，或无权以卖家身份回复 |
-| 40400 | 404 | 资源不存在 |
-| 40900 | 409 | 当前状态不允许该操作 |
-| 40901 | 409 | 商品当前不可购买（已预订、已售出或已下架） |
-| 40902 | 409 | 该评论已经有一条卖家回复 |
-| 40903 | 409 | 捐赠商品仅支持同校自提 |
-| 50000 | 500 | 服务端异常 |
-
-状态冲突示例：商品已被别人下单、重复确认订单、重复评价、重复回复同一条评论。
+---
 
 ## 3. 数据模型
 
@@ -99,267 +182,262 @@
   "avatar": "avatar_u2.png",
   "credit": "信用极好",
   "campus": "北苑 1 栋",
-  "joinedAt": "2023-09-01T09:00:00+08:00",
-  "bio": "数码爱好者，出物必把成色和配件写清楚。"
+  "joinedAt": "2025-10-12T20:00:00+08:00",
+  "bio": "数码爱好者，换机比较勤，东西都保养得很好。"
 }
 ```
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| id | string | 用户 ID |
-| name | string | 昵称 |
-| avatar | string | 头像 URL；demo 内嵌 base64，生产环境换成 CDN URL |
-| credit | string | 信用等级文案 |
-| campus | string | 常用交易地点 |
-| joinedAt | string | 加入时间 |
-| bio | string | 个人简介，可为空 |
+| `id` | string | 用户 ID；内置主账号为 `me` |
+| `name` | string | 昵称 |
+| `avatar` | string/null | 头像标识或 URL；不是图片二进制 |
+| `credit` | string | 信用等级文案 |
+| `campus` | string/null | 常用交易地点 |
+| `joinedAt` | string | 加入时间 |
+| `bio` | string/null | 简介 |
 
-### 3.2 ProductGroup
+### 3.2 Item（一条挂单）
 
-同款聚合结果，用于首页卡片。后端可以由 `productId` 聚合得到，也可以单独建商品表。
+```json
+{
+  "id": "i2",
+  "productId": "p_iphone13",
+  "sellerId": "u2",
+  "sellerName": "陈默",
+  "title": "iPhone 13 128G 星光色",
+  "price": 2399,
+  "originalPrice": 5999,
+  "mode": "sale",
+  "category": "数码",
+  "condition": "95新",
+  "img": "i1",
+  "desc": "换新机出，一直带壳贴膜，屏幕无划痕，电池健康 91%。",
+  "location": "北苑 1 栋",
+  "status": "on_sale",
+  "createdAt": "2026-10-25T10:24:00+08:00",
+  "updatedAt": "2026-10-25T10:24:00+08:00"
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | string | 挂单 ID；新发布挂单为 `i` + 12 位十六进制，种子数据使用 `i1`～`i41` |
+| `productId` | string | 同款 ID；相同 `productId + mode` 在首页聚合 |
+| `sellerId` / `sellerName` | string | 卖家 |
+| `title` | string | 1–60 字 |
+| `price` | int | 出售必须大于 0；捐赠固定 0 |
+| `originalPrice` | int/null | 原价，可为空 |
+| `mode` | enum | `sale` / `donate` |
+| `category` / `condition` | enum | 见第 4 节 |
+| `img` | string/null | 图片标识，不是上传文件 |
+| `desc` | string/null | 描述，最大 500 字 |
+| `location` | string/null | 交易地点 |
+| `status` | enum | `on_sale` / `reserved` / `sold` / `off_shelf` |
+| `createdAt` | string | 发布时间 |
+| `updatedAt` | string | 最后更新时间；旧数据没有该列时回退为 `createdAt` |
+
+数据库对 `items.updated_at` 有自动补齐触发器；通过接口修改挂单或状态时会同步刷新。
+
+### 3.3 OfferBrief
+
+同款聚合、同款详情和详情页“其他卖家”中的精简挂单：
+
+```json
+{
+  "id": "i3",
+  "sellerId": "u6",
+  "sellerName": "何嘉",
+  "price": 2199,
+  "condition": "8成新",
+  "status": "on_sale",
+  "location": "北苑 4 栋",
+  "createdAt": "2026-10-24T17:36:00+08:00"
+}
+```
+
+### 3.4 ProductGroup（`groupBy=product`）
 
 ```json
 {
   "productId": "p_iphone13",
-  "title": "iPhone 13 128G 午夜色",
+  "title": "iPhone 13 128G 星光色",
   "category": "数码",
   "mode": "sale",
   "img": "i1",
   "minPrice": 2199,
-  "sellerCount": 3,
+  "sellerCount": 2,
   "offerCount": 3,
-  "score": 0.92,
-  "matchType": "fuzzy",
-  "offers": [
-    {
-      "id": "i38",
-      "sellerId": "u6",
-      "sellerName": "何嘉",
-      "price": 2199,
-      "condition": "8成新",
-      "status": "on_sale",
-      "location": "北苑 4 栋"
-    }
-  ]
+  "score": 0,
+  "matchType": null,
+  "createdAt": "2026-10-25T10:24:00+08:00",
+  "offers": []
 }
 ```
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| productId | string | 同款商品 ID |
-| title | string | 展示标题，取代表挂单标题 |
-| category | string | 分类 |
-| mode | enum | `sale` / `donate`；聚合键为 `productId + mode` |
-| img | string | 代表图片 |
-| minPrice | int | 当前在售最低价；捐赠为 0 |
-| sellerCount | int | 当前在售的不同卖家数 |
-| offerCount | int | 当前在售挂单数 |
-| score | number | 仅搜索时返回，0–1 |
-| matchType | enum | `exact` / `fuzzy`，仅搜索时返回 |
-| offers | array | 在售挂单摘要，可按需裁剪 |
+| 字段 | 说明 |
+| --- | --- |
+| `title` | 该组中标题最短的一条，作为代表标题 |
+| `minPrice` | 在售挂单最低价 |
+| `sellerCount` | 在售挂单的去重卖家数 |
+| `offerCount` | 组内挂单数 |
+| `score` / `matchType` | 无搜索词时分别为 `0` / `null`；有搜索词时为组内最高分和对应匹配类型 |
+| `createdAt` | 组内最新挂单时间 |
+| `offers` | OfferBrief 数组，在售优先、价格升序 |
 
-### 3.3 Item（卖家挂单）
-
-`Item` 表示**一个卖家的一条挂单**，不是“商品库”。同一 `productId` 下可以有多条 Item，分别属于不同卖家。
+### 3.5 Order
 
 ```json
 {
-  "id": "i38",
-  "productId": "p_iphone13",
-  "title": "iPhone 13 128G 午夜色",
-  "price": 2199,
-  "originalPrice": 5999,
+  "id": "ZZ20261029A1B2C3",
+  "itemId": "i28",
+  "productId": "p_textbook_calc",
   "mode": "sale",
-  "category": "数码",
-  "condition": "8成新",
-  "img": "i1",
-  "sellerId": "u6",
-  "sellerName": "何嘉",
-  "status": "on_sale",
-  "desc": "同款午夜色，边框有使用痕迹，屏幕一直贴膜。电池健康 85%，可小刀。",
-  "location": "北苑 4 栋",
-  "createdAt": "2026-10-27T02:00:00+08:00",
-  "updatedAt": "2026-10-27T02:00:00+08:00"
-}
-```
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| id | string | 挂单 ID |
-| productId | string | 同款商品 ID；相同 `productId` 的挂单聚合成一张首页卡片 |
-| title | string | 标题，1–40 字 |
-| price | int | 售价；`mode = donate` 时必须为 0 |
-| originalPrice | int/null | 原价；捐赠为 0 或 null |
-| mode | enum | `sale`（出售）/ `donate`（捐赠） |
-| category | enum | 分类，见 4.1 |
-| condition | enum | 成色，见 4.2 |
-| img | string | 图片标识或 URL |
-| sellerId / sellerName | string | 卖家 |
-| status | enum | 商品状态，见 4.3 |
-| desc | string | 描述 |
-| location | string | 交易地点 |
-| createdAt / updatedAt | string | 时间 |
-
-### 3.4 Order
-
-```json
-{
-  "id": "ZZ20261027001",
-  "itemId": "i38",
-  "productId": "p_iphone13",
-  "mode": "sale",
+  "buyerId": "me",
+  "sellerId": "u2",
+  "buyerName": "奶蛙",
+  "sellerName": "陈默",
+  "buyer": { "id": "me", "name": "奶蛙", "avatar": "naiwa.png" },
+  "seller": { "id": "u2", "name": "陈默", "avatar": "avatar_u2.png" },
+  "price": 12,
   "item": {
-    "id": "i38",
-    "title": "iPhone 13 128G 午夜色",
-    "img": "i1",
-    "price": 2199,
+    "id": "i28",
+    "title": "高等数学 同济第七版 上册",
+    "img": "i17",
+    "price": 12,
     "condition": "8成新"
   },
-  "buyerId": "me",
-  "buyerName": "奶蛙",
-  "sellerId": "u6",
-  "sellerName": "何嘉",
-  "price": 2199,
-  "status": "pending",
   "tradeMethod": "自提",
-  "message": "今晚方便看机吗？",
-  "createdAt": "2026-10-27T18:45:00+08:00",
+  "message": "下周一二都可以，你定时间。",
+  "status": "pending",
+  "reviewed": false,
+  "createdAt": "2026-10-27T12:48:00+08:00",
   "confirmedAt": null,
   "completedAt": null,
   "cancelledAt": null,
-  "reviewed": false,
   "review": null
 }
 ```
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| id | string | 订单号 |
-| itemId | string | 具体挂单 ID；同款商品只锁定被下单的那条挂单 |
-| productId | string | 下单时的同款 ID 快照 |
-| mode | enum | 下单时的流转方式快照 |
-| item | object | 商品快照，避免卖家改价影响历史订单 |
-| buyerId / buyerName | string | 买家 |
-| sellerId / sellerName | string | 卖家 |
-| price | int | 成交价快照；捐赠为 0 |
-| status | enum | 订单状态，见 4.4 |
-| tradeMethod | enum | `自提` / `快递`；捐赠订单固定 `自提` |
-| message | string | 买家留言，可为空 |
-| createdAt | string | 下单时间 |
-| confirmedAt / completedAt / cancelledAt | string/null | 状态时间 |
-| reviewed | bool | 是否已评价 |
-| review | object/null | 评价内容，见 3.5 |
+| `id` | string | 订单号，形如 `ZZYYYYMMDD` + 6 位大写十六进制 |
+| `itemId` | string | 被锁定的具体挂单 |
+| `productId` | string | 下单时的同款快照 |
+| `mode` | enum | 下单时的流转方式 |
+| `buyerId` / `sellerId` | string | 买卖双方 ID |
+| `buyerName` / `sellerName` | string | 买卖双方昵称（便于列表直接展示） |
+| `buyer` / `seller` | object | `{id, name, avatar}` |
+| `price` | int | 成交价快照；捐赠为 0 |
+| `item` | object | `{id, title, img, price, condition}`；`price` 为成交价快照，`condition` 为读取时挂单成色 |
+| `tradeMethod` | enum | `自提` / `快递` |
+| `message` | string/null | 买家留言，可为空字符串或 `null` |
+| `status` | enum | `pending` / `trading` / `completed` / `cancelled` |
+| `reviewed` | bool | 是否已评价 |
+| `createdAt` | string | 下单时间 |
+| `confirmedAt` / `completedAt` / `cancelledAt` | string/null | 对应状态时间 |
+| `review` | object/null | 订单内嵌评价，见 3.6 |
 
-### 3.5 Review
+订单列表直接提供 `buyerName` / `sellerName`；需要完整挂单描述时再查 `GET /items/{id}`。
+
+### 3.6 Review
+
+评价有两种返回形态：
+
+**订单内嵌评价**（`Order.review`，以及下单/确认/完成/取消/评价接口的返回值）：
 
 ```json
 {
+  "id": "r06",
+  "stars": 5,
+  "tags": ["成色很好"],
+  "text": "车况很好，骑起来很顺。",
+  "createdAt": "2026-10-26T08:00:00+08:00"
+}
+```
+
+**独立评价列表**（`GET /items/{id}/reviews`、`GET /sellers/{id}/reviews`、`/bootstrap.reviews`）：
+
+```json
+{
+  "id": "r02",
+  "orderId": "ZZ20261016005",
   "stars": 5,
   "tags": ["描述相符", "沟通顺畅"],
-  "text": "机子和描述一致，卖家还帮忙贴了膜。",
-  "createdAt": "2026-10-27T20:00:00+08:00"
-}
-```
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| stars | int | 1–5 |
-| tags | string[] | 最多 4 个，来自预设标签 |
-| text | string | 评价正文，可为空，服务端可补默认文案 |
-| createdAt | string | 评价时间 |
-
-评价是**订单维度**的：只有已完成订单的买家可以评价，且每单只能评价一次。
-
-### 3.6 Comment
-
-```json
-{
-  "id": "c1001",
-  "itemId": "i7",
-  "userId": "u3",
-  "user": {
-    "id": "u3",
-    "name": "周雨",
-    "avatar": "avatar_u3.png"
-  },
-  "parentId": null,
-  "content": "这台电池循环多少次呀？",
-  "createdAt": "2026-10-27T15:00:00+08:00",
-  "replies": [
-    {
-      "id": "c1002",
-      "itemId": "i7",
-      "userId": "u2",
-      "user": {
-        "id": "u2",
-        "name": "陈默",
-        "avatar": "avatar_u2.png"
-      },
-      "parentId": "c1001",
-      "content": "120 次，健康 91%。可以来北苑当面验机。",
-      "createdAt": "2026-10-27T15:10:00+08:00"
-    }
-  ]
-}
-```
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| id | string | 评论 ID |
-| itemId | string | 挂单 ID；评论按挂单维度隔离 |
-| userId / user | string/object | 评论人 |
-| parentId | string/null | 一级评论为 null；卖家回复指向一级评论 ID |
-| content | string | 正文，1–200 字 |
-| createdAt | string | 发布时间 |
-| replies | array | 仅一级评论返回；最多一条卖家回复 |
-
-规则：
-
-1. 评论和交易评价是两套数据：评论不要求交易，评价必须绑定已完成订单。
-2. 每条一级评论最多一条卖家回复。
-3. 只有该挂单的卖家可以回复；回复以 `parentId` 指向一级评论。
-4. 删除一级评论时，其卖家回复一并删除（或软删除）。
-5. 当前只做一级评论 + 一条卖家回复，不做点赞、举报、多级嵌套。
-
-### 3.7 SellerProfile
-
-```json
-{
-  "user": {
-    "id": "u2",
-    "name": "陈默",
-    "avatar": "avatar_u2.png",
-    "credit": "信用极好",
-    "campus": "北苑 1 栋",
-    "joinedAt": "2023-09-01T09:00:00+08:00",
-    "bio": "数码爱好者，出物必把成色和配件写清楚。"
-  },
-  "stats": {
-    "onSale": 4,
-    "soldCount": 3,
-    "donatedCount": 1,
-    "soldAmount": 1698,
-    "reviewCount": 4,
-    "avgStars": 4.75,
-    "positiveRate": 100
-  },
-  "tags": [
-    { "name": "沟通顺畅", "count": 3 },
-    { "name": "描述相符", "count": 2 }
-  ]
+  "text": "椅子很稳，卖家还帮忙搬下楼，感谢！",
+  "createdAt": "2026-10-22T12:48:00+08:00",
+  "buyer": { "id": "u3", "name": "周雨", "avatar": "avatar_u3.png" },
+  "item": { "id": "i23", "title": "布艺单人休闲椅", "img": "i13" }
 }
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| onSale | 当前在售挂单数 |
-| soldCount | 已完成出售订单数（不含捐赠） |
-| donatedCount | 已完成捐赠订单数 |
-| soldAmount | 已完成出售订单金额合计（不含捐赠） |
-| reviewCount | 收到的评价数 |
-| avgStars | 平均星级，保留 2 位小数 |
-| positiveRate | 好评率（4–5 星占比，0–100） |
-| tags | 评价标签计数，按次数倒序 |
+| `stars` | 1–5 |
+| `tags` | 字符串数组；服务端去重，但演示环境不校验标签白名单 |
+| `text` | 评价正文，最大 500 字，可为空 |
+| `buyer` / `item` | 独立列表返回；订单内嵌评价不重复返回。挂单评价列表只回填 `item.id`，`title` / `img` 为 `null`；卖家评价和 `/bootstrap.reviews` 回填完整 `item` |
+
+### 3.7 Comment
+
+```json
+{
+  "id": "c1",
+  "itemId": "i2",
+  "userId": "u3",
+  "user": { "id": "u3", "name": "周雨", "avatar": "avatar_u3.png" },
+  "parentId": null,
+  "content": "这台电池循环多少次呀？",
+  "createdAt": "2026-10-25T20:00:00+08:00",
+  "replies": []
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | 评论 ID |
+| `itemId` | 所属挂单 |
+| `userId` / `user` | 评论人 |
+| `parentId` | 一级评论为 `null`；卖家回复指向一级评论 ID |
+| `content` | 1–200 字 |
+| `replies` | 仅评论列表中的一级评论会内嵌；最多一条卖家回复 |
+
+`/bootstrap.comments` 是平铺结构，所有元素的 `replies` 均为空数组，前端需按 `parentId` 自行组装。
+
+### 3.8 SellerProfile
+
+```json
+{
+  "id": "me",
+  "name": "奶蛙",
+  "avatar": "naiwa.png",
+  "credit": "信用极好",
+  "campus": "南苑 3 栋",
+  "joinedAt": "2025-09-02T20:00:00+08:00",
+  "bio": "喜欢折腾数码，也爱把闲置送给需要的人。",
+  "onSale": 4,
+  "soldCount": 3,
+  "donatedCount": 1,
+  "soldAmount": 4958,
+  "reviewCount": 4,
+  "avgStars": 4.75,
+  "positiveRate": 100.0,
+  "tags": [
+    { "name": "沟通顺畅", "count": 3 },
+    { "name": "成色很好", "count": 2 }
+  ]
+}
+```
+
+用户字段在顶层，**没有再包一层 `user` 或 `stats`**。统计口径来自 `v_seller_stats` 视图：
+
+- `soldCount` / `soldAmount` 只统计已完成的 `sale` 订单；
+- `donatedCount` 单独统计已完成的 `donate` 订单；
+- `positiveRate` 为 4–5 星占比，范围 0–100；
+- `avgStars` 保留 2 位小数，无评价时为 0；
+- `tags` 按出现次数倒序。
+
+---
 
 ## 4. 枚举
 
@@ -371,133 +449,137 @@
 
 `99新`、`95新`、`9成新`、`8成新`、`7成新`
 
-### 4.3 商品状态
+### 4.3 挂单状态
 
-| 值 | 含义 | 可执行操作 |
+| 值 | 含义 | 允许的操作 |
 | --- | --- | --- |
-| on_sale | 在售 | 买家下单、卖家下架 |
-| reserved | 已预订 | 等待交易完成；不可编辑状态 |
-| sold | 已售出 | 交易完成，只读 |
-| off_shelf | 已下架 | 卖家重新上架 |
+| `on_sale` | 在售 | 买家下单；卖家编辑、下架 |
+| `reserved` | 已预订 | 等待交易完成；不可编辑、不可上下架 |
+| `sold` | 已售出 | 只读 |
+| `off_shelf` | 已下架 | 卖家重新上架 |
 
 ### 4.4 订单状态
 
 | 值 | 含义 |
 | --- | --- |
-| pending | 待卖家确认 |
-| trading | 交易中（卖家已确认） |
-| completed | 已完成 |
-| cancelled | 已取消 |
+| `pending` | 待卖家确认 |
+| `trading` | 交易中（卖家已确认） |
+| `completed` | 已完成 |
+| `cancelled` | 已取消 |
 
 ### 4.5 流转方式
 
-| 值 | 含义 | 规则 |
-| --- | --- | --- |
-| sale | 出售 | `price > 0`，支持自提 / 快递 |
-| donate | 捐赠 | `price = 0`，订单只能自提 |
+| 值 | 规则 |
+| --- | --- |
+| `sale` | `price > 0`，支持自提 / 快递 |
+| `donate` | `price = 0`，订单只能自提 |
+
+---
 
 ## 5. 接口清单
+
+共 28 个 `/api/v1` 路由，其中 10 个会写业务数据。`/auth/accounts` 与 `/bootstrap` 是前端联调扩展，其余为业务契约。
 
 ### 5.1 认证
 
 #### POST /auth/login
 
-演示环境不校验账号密码；真实后端应校验并签发 token。
-
-请求：
+演示环境不校验密码，但账号必须存在。
 
 ```json
-{ "account": "naiwa", "password": "123456" }
+{ "account": "naiwa", "password": "任意" }
 ```
+
+- `account` 为空或为 `naiwa` 时映射到内置主账号 `me`；
+- 也接受用户 ID 或昵称，例如 `u2`、`陈默`；
+- 密码字段可省略，服务端忽略。
 
 响应 `data`：
 
 ```json
 {
-  "token": "jwt_or_session_token",
+  "token": "me.1a2b3c4d5e6f7a8b9c0d",
   "user": {
     "id": "me",
     "name": "奶蛙",
     "avatar": "naiwa.png",
     "credit": "信用极好",
     "campus": "南苑 3 栋",
-    "joinedAt": "2024-09-01T09:00:00+08:00",
+    "joinedAt": "2025-09-02T20:00:00+08:00",
     "bio": "喜欢折腾数码，也爱把闲置送给需要的人。"
   }
 }
 ```
 
+账号不存在返回 `40400`。
+
 #### GET /auth/me
 
-返回当前登录用户，结构同上 `user`。
+需要登录，返回当前 User。
 
-### 5.2 商品与同款
+#### GET /auth/accounts
 
-#### GET /items
-
-买家市场列表。默认只返回 `status = on_sale` 且不属于当前用户的挂单。
-
-查询参数：
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| q | string | 否 | 关键词 |
-| match | enum | 否 | `fuzzy`（默认）/ `exact` |
-| minScore | number | 否 | 近似搜索最低分，默认 0.34 |
-| category | string | 否 | 分类；不传或 `全部` 表示全部 |
-| mode | enum | 否 | `sale` / `donate`；不传表示全部 |
-| sort | enum | 否 | `latest`（默认）/ `price_asc` / `price_desc` / `relevance` |
-| groupBy | enum | 否 | `product`（默认，同款聚合）/ `offer`（平铺挂单） |
-| page | int | 否 | 默认 1 |
-| pageSize | int | 否 | 默认 12，最大 50 |
-
-说明：
-
-- `groupBy=product` 时按 `(productId, mode)` 聚合，`list` 为 ProductGroup；`sellerCount`、`minPrice` 只统计在售挂单。
-- `groupBy=offer` 时 `list` 为 Item。
-- 搜索时每个结果额外返回 `score`（0–1）和 `matchType`（`exact` / `fuzzy`）。
-- `match=fuzzy` 时，完全匹配优先；没有完全匹配但达到 `minScore` 的结果按相似度排序。
-- 当 `q` 非空且 `sort=latest` 时，服务端可以按 `relevance` 排序；前端在 `sort` 为价格时以价格优先。
-
-响应示例（groupBy=product）：
+公开接口，返回演示账号：
 
 ```json
 {
-  "list": [
-    {
-      "productId": "p_iphone13",
-      "title": "iPhone 13 128G 午夜色",
-      "category": "数码",
-      "mode": "sale",
-      "img": "i1",
-      "minPrice": 2199,
-      "sellerCount": 3,
-      "offerCount": 3,
-      "score": 0.92,
-      "matchType": "fuzzy",
-      "offers": [
-        {
-          "id": "i38",
-          "sellerId": "u6",
-          "sellerName": "何嘉",
-          "price": 2199,
-          "condition": "8成新",
-          "status": "on_sale",
-          "location": "北苑 4 栋"
-        }
-      ]
-    }
-  ],
-  "page": 1,
-  "pageSize": 12,
-  "total": 1,
-  "hasMore": false
+  "account": "u2",
+  "name": "陈默",
+  "campus": "北苑 1 栋",
+  "note": "密码随意，演示环境不校验"
 }
 ```
 
-#### GET /items/{id}
+开两个浏览器窗口时，分别用 `naiwa`（主账号 `me`）和 `u2` 登录即可演示真实的一买一卖。
 
-返回单个挂单详情，额外包含：
+### 5.2 商品市场
+
+#### GET /items
+
+需要登录。只返回 `status = on_sale` 且 `sellerId !== 当前用户` 的挂单。
+
+查询参数：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `q` | 空 | 关键词 |
+| `match` | `fuzzy` | `fuzzy` / `exact` |
+| `minScore` | `0.34` | 近似搜索最低分，0–1 |
+| `category` | 空 | 分类；空或 `全部` 表示不过滤 |
+| `mode` | 空 | `sale` / `donate` |
+| `sort` | `latest` | `latest` / `price_asc` / `price_desc` / `relevance` |
+| `groupBy` | `product` | `product` 同款聚合 / `offer` 平铺挂单 |
+| `page` | `1` | 页码 |
+| `pageSize` | `12` | 1–50 |
+
+行为：
+
+- `groupBy=product`：按 `(productId, mode)` 聚合，`list` 为 ProductGroup；
+- `groupBy=offer`：`list` 为 Item；
+- 有搜索词且 `sort=latest` 时自动改为 `relevance`；`sort=relevance` 但没有搜索词时退回 `latest`；
+- 搜索结果的 Item 额外带 `score` 与 `matchType`；ProductGroup 始终带这两个字段。
+
+响应：
+
+```json
+{
+  "list": [],
+  "page": 1,
+  "pageSize": 12,
+  "total": 21,
+  "hasMore": true
+}
+```
+
+#### GET /items/mine
+
+需要登录。返回当前用户发布的挂单数组，按 `createdAt` 倒序。
+
+查询参数：`status`（`on_sale` / `reserved` / `sold` / `off_shelf`）、`mode`（`sale` / `donate`），均可省略。
+
+#### GET /items/{itemId}
+
+需要登录。返回 Item，并附加：
 
 ```json
 {
@@ -506,32 +588,115 @@
     "name": "陈默",
     "credit": "信用极好",
     "campus": "北苑 1 栋",
-    "onSaleCount": 4
+    "onSaleCount": 2
   },
-  "reviewCount": 2,
-  "commentCount": 3,
-  "latestOrderStatus": "reserved",
-  "sameProductOffers": [
-    {
-      "id": "i23",
-      "sellerId": "u3",
-      "sellerName": "周雨",
-      "price": 2299,
-      "condition": "9成新",
-      "status": "on_sale",
-      "location": "东苑 5 栋",
-      "createdAt": "2026-10-27T09:00:00+08:00"
-    }
-  ]
+  "reviewCount": 0,
+  "commentCount": 1,
+  "latestOrderStatus": null,
+  "sameProductOffers": []
 }
 ```
 
-- `sameProductOffers` 返回同 `productId`、同 `mode` 的其他挂单，按状态和在售价排序。
-- `reviewCount` 是交易评价数；`commentCount` 是一级评论数。
+- `seller.onSaleCount` 是卖家当前在售数；
+- `reviewCount` 是交易评价数；
+- `commentCount` 是一级评论数；
+- `latestOrderStatus` 是该挂单最近一笔非取消订单的状态，没有则为 `null`；
+- `sameProductOffers` 是同 `productId`、同 `mode` 的其他挂单（OfferBrief）。
+
+不存在返回 `40400`。
+
+#### POST /items
+
+需要登录，发布挂单。
+
+```json
+{
+  "title": "罗技 C270 摄像头",
+  "price": 129,
+  "originalPrice": 299,
+  "mode": "sale",
+  "productId": "p_iphone13",
+  "category": "数码",
+  "condition": "95新",
+  "img": "i8",
+  "desc": "线上答辩用的，画质清晰。",
+  "location": "南苑 3 栋"
+}
+```
+
+| 字段 | 必填 | 约束 |
+| --- | --- | --- |
+| `title` | 是 | 1–60 字 |
+| `price` | 出售时是 | 整数；出售必须大于 0，捐赠会被强制写为 0 |
+| `originalPrice` | 否 | 整数，≥ 0 |
+| `mode` | 否 | 默认 `sale` |
+| `productId` | 否 | 传入时必须已存在，否则 `40002`；不传则自动生成 `p_` + 12 位十六进制 |
+| `category` | 是 | 分类枚举 |
+| `condition` | 是 | 成色枚举 |
+| `img` | 否 | 图片标识或 URL |
+| `desc` | 否 | 最大 500 字 |
+| `location` | 否 | 文本 |
+
+- `sellerId` 强制为当前用户，`status` 强制为 `on_sale`；
+- 出售价小于等于 0 返回 `40002`；
+- 响应 `data` 为新 Item。
+
+#### PATCH /items/{itemId}
+
+需要登录，仅挂单归属人可调用。
+
+可改字段：`title`、`price`、`originalPrice`、`mode`、`category`、`condition`、`img`、`desc`、`location`。不能改 `productId`、`sellerId`、`status`。
+
+规则：
+
+- 空对象返回 `40002`；
+- `title`、`price`、`mode`、`category`、`condition` 不允许显式传 `null`；`img`、`desc`、`originalPrice`、`location` 可以传 `null` 清空；
+- 非归属人返回 `40300`；
+- `reserved` / `sold` 状态返回 `40900`；
+- 改为 `donate` 时必须显式把 `price` 设为 0；如果原挂单价格已经为 0，可以省略。只传 `mode` 且原价大于 0 会返回 `40002`；
+- 改为 `sale` 时价格必须大于 0；
+- 响应为更新后的 Item。
+
+#### PATCH /items/{itemId}/status
+
+需要登录，仅归属人。请求：
+
+```json
+{ "status": "off_shelf" }
+```
+
+`status` 只能是 `on_sale` / `off_shelf`。`reserved` / `sold` 返回 `40900`；非归属人返回 `40300`。响应为更新后的 Item。
+
+#### GET /items/{itemId}/reviews
+
+需要登录。该挂单的交易评价分页列表，按 `createdAt` 倒序。
+
+```json
+{
+  "list": [
+    {
+      "id": "r02",
+      "orderId": "ZZ20261016005",
+      "stars": 5,
+      "tags": ["描述相符", "沟通顺畅"],
+      "text": "椅子很稳，卖家还帮忙搬下楼，感谢！",
+      "createdAt": "2026-10-22T12:48:00+08:00",
+      "buyer": { "id": "u3", "name": "周雨", "avatar": "avatar_u3.png" },
+      "item": { "id": "i23", "title": null, "img": null }
+    }
+  ],
+  "page": 1,
+  "pageSize": 12,
+  "total": 1,
+  "hasMore": false
+}
+```
+
+当前 `GET /items/{id}/reviews` 只回填评价的 `item.id`，`item.title` / `item.img` 为 `null`；`GET /sellers/{id}/reviews` 和 `/bootstrap.reviews` 会回填完整标题与图片。
 
 #### GET /products/{productId}
 
-返回同款商品详情与全部卖家挂单：
+需要登录。返回同款信息与全部卖家挂单：
 
 ```json
 {
@@ -539,150 +704,43 @@
   "title": "iPhone 13 128G",
   "category": "数码",
   "mode": "sale",
-  "offers": [
-    {
-      "id": "i22",
-      "sellerId": "u2",
-      "sellerName": "陈默",
-      "price": 2399,
-      "condition": "95新",
-      "status": "on_sale",
-      "location": "北苑 1 栋"
-    },
-    {
-      "id": "i23",
-      "sellerId": "u3",
-      "sellerName": "周雨",
-      "price": 2299,
-      "condition": "9成新",
-      "status": "on_sale",
-      "location": "东苑 5 栋"
-    },
-    {
-      "id": "i38",
-      "sellerId": "u6",
-      "sellerName": "何嘉",
-      "price": 2199,
-      "condition": "8成新",
-      "status": "on_sale",
-      "location": "北苑 4 栋"
-    }
-  ],
+  "offers": [],
   "minPrice": 2199,
-  "sellerCount": 3
+  "sellerCount": 2
 }
 ```
 
-#### POST /items
-
-发布挂单。
-
-请求：
-
-```json
-{
-  "title": "iPhone 13 128G 星光色",
-  "price": 2599,
-  "originalPrice": 5999,
-  "mode": "sale",
-  "productId": "p_iphone13",
-  "category": "数码",
-  "condition": "95新",
-  "img": "i1",
-  "desc": "自用一年，电池健康 89%。",
-  "location": "南苑 3 栋"
-}
-```
-
-规则：
-
-- `sellerId` 强制为当前用户，`status = on_sale`。
-- `mode = sale` 时 `price > 0`；`mode = donate` 时 `price` 必须为 0 或省略。
-- `productId` 可选：传入表示加入已有同款；不传则服务端生成新的 `productId`。
-- 同一 `productId` 下允许存在不同 `mode` 的挂单，但市场列表按 `(productId, mode)` 分组展示，避免捐赠 0 元价格覆盖出售价。
-- 响应 `data`：新 Item。
-
-#### PATCH /items/{id}
-
-编辑挂单，仅商品归属人可调用。可编辑字段：
-
-`title`、`price`、`originalPrice`、`mode`、`category`、`condition`、`img`、`desc`、`location`。
-
-规则：
-
-- 不允许通过该接口修改 `productId`、`sellerId`、`status`。
-- 改为 `donate` 时价格必须为 0；改为 `sale` 时价格必须大于 0。
-- 商品为 `reserved` / `sold` 时不允许编辑。
-
-#### PATCH /items/{id}/status
-
-上架 / 下架。
-
-```json
-{ "status": "off_shelf" }
-```
-
-允许值：`on_sale`、`off_shelf`。当商品为 `reserved` 或 `sold` 时返回 `40900`。
-
-#### GET /items/mine
-
-卖家工作台的“我的商品”。
-
-查询参数：`status`（可选，按商品状态过滤）、`mode`（可选）。
-
-响应 `data`：Item 数组。
-
-#### GET /items/{id}/reviews
-
-该挂单的交易评价列表。
-
-响应 `data`：
-
-```json
-{
-  "list": [
-    {
-      "stars": 5,
-      "tags": ["描述相符", "沟通顺畅"],
-      "text": "椅子很稳，卖家还帮忙搬下楼，感谢！",
-      "createdAt": "2026-10-17T09:45:00+08:00",
-      "buyer": { "id": "u3", "name": "周雨", "avatar": "avatar_u3.png" }
-    }
-  ],
-  "total": 1
-}
-```
+- `offers` 为 OfferBrief，在售优先、价格升序；
+- `minPrice` 与 `sellerCount` 只统计 `on_sale`；
+- 不存在返回 `40400`。
 
 ### 5.3 商品评论
 
-#### GET /items/{id}/comments
+#### GET /items/{itemId}/comments
 
-一级评论分页列表，每条一级评论内嵌最多一条卖家回复。
-
-查询参数：`page`、`pageSize`。
-
-响应 `data`：
+需要登录。返回一级评论分页，一级评论按 `createdAt` 倒序，内嵌回复按 `createdAt` 正序。
 
 ```json
 {
   "list": [
     {
       "id": "c1",
-      "itemId": "i7",
+      "itemId": "i2",
       "userId": "u3",
       "user": { "id": "u3", "name": "周雨", "avatar": "avatar_u3.png" },
       "parentId": null,
       "content": "这台电池循环多少次呀？",
-      "createdAt": "2026-10-27T15:00:00+08:00",
+      "createdAt": "2026-10-25T20:00:00+08:00",
       "replies": [
         {
           "id": "c2",
-          "itemId": "i7",
+          "itemId": "i2",
           "userId": "u2",
           "user": { "id": "u2", "name": "陈默", "avatar": "avatar_u2.png" },
           "parentId": "c1",
           "content": "120 次，健康 91%。可以来北苑当面验机。",
-          "createdAt": "2026-10-27T15:10:00+08:00"
+          "createdAt": "2026-10-25T22:24:00+08:00",
+          "replies": []
         }
       ]
     }
@@ -694,274 +752,226 @@
 }
 ```
 
-按一级评论 `createdAt` 倒序；回复按 `createdAt` 正序。
+`total` 只统计一级评论。
 
-#### POST /items/{id}/comments
+#### POST /items/{itemId}/comments
 
-发布评论或卖家回复。
-
-发布一级评论：
+需要登录。发一级评论或卖家回复。
 
 ```json
-{
-  "content": "这台电池循环多少次呀？"
-}
+{ "content": "这台电池循环多少次呀？" }
 ```
 
-卖家回复：
-
 ```json
-{
-  "content": "120 次，健康 91%。可以来北苑当面验机。",
-  "parentId": "c1"
-}
+{ "content": "120 次，健康 91%。可以来北苑当面验机。", "parentId": "c1" }
 ```
 
 规则：
 
-1. 内容 1–200 字，去掉首尾空白后不能为空，否则 `40002`。
-2. `parentId` 为空：创建一级评论；任意登录用户都可以发。
-3. `parentId` 非空：必须是同一 `itemId` 下的一级评论，且当前用户必须是该挂单卖家，否则 `40301`。
-4. 每条一级评论最多一条卖家回复，重复回复返回 `40902`。
-5. 评论和回复都不允许嵌套第三层。
-6. 建议服务端做敏感词过滤、频率限制和审计。
+1. `content` 去首尾空白后必须为 1–200 字，否则 `40002`；
+2. 不带 `parentId`：任意登录用户可发一级评论；
+3. 带 `parentId`：父评论必须存在且属于同一挂单，否则 `40400`；
+4. 父评论本身是回复（第三层）返回 `40902`；
+5. 只有该挂单卖家可以回复，否则 `40301`；
+6. 每条一级评论最多一条卖家回复，重复回复返回 `40902`；
+7. 响应为新建 Comment，一级评论的 `replies` 为空数组。
 
-响应 `data`：新 Comment（一级评论带空 `replies`）。
+#### DELETE /comments/{commentId}
 
-#### DELETE /comments/{id}
+需要登录。只能删除自己发布的评论或回复；否则 `40301`。
 
-删除自己的评论或回复。
+删除一级评论时，其卖家回复由数据库外键级联删除。响应：
 
-- 一级评论：只能删除自己发布的；删除时级联删除其卖家回复。
-- 卖家回复：只能由发布它的卖家删除。
-- 无权限返回 `40301`。
-
-响应 `data`：`{ "deleted": true }`。
+```json
+{ "deleted": true }
+```
 
 ### 5.4 订单
 
 #### POST /orders
 
-买家下单 / 申请领取捐赠。
-
-出售商品：
+需要登录，买家下单或申请领取捐赠。
 
 ```json
 {
-  "itemId": "i9",
+  "itemId": "i2",
   "tradeMethod": "自提",
-  "message": "今晚可以在图书馆门口交易吗？"
+  "message": "今晚方便看机吗？"
 }
 ```
 
-捐赠商品：
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `itemId` | 是 | 具体挂单 |
+| `tradeMethod` | 否 | `自提` / `快递`，默认 `自提` |
+| `message` | 否 | 最多 200 字 |
 
-```json
-{
-  "itemId": "i27",
-  "tradeMethod": "自提",
-  "message": "我今晚可以来取，谢谢！"
-}
-```
+校验顺序与规则：
 
-服务端校验：
+1. 挂单不存在 → `40400`；
+2. 对自己的挂单下单 → `40300`；
+3. 捐赠订单选择快递 → `40903`；
+4. 挂单不是 `on_sale` → `40901`；
+5. 通过条件更新 `WHERE status = 'on_sale'` 锁货；并发抢单失败同样返回 `40901`；
+6. 订单 `status = pending`，挂单 `status = reserved`，两件事在同一事务内完成；
+7. 订单保存 `productId`、`mode`、`price`、`item.title`、`item.img` 快照；
+8. 响应为完整 Order。
 
-1. 挂单存在且 `status = on_sale`，否则 `40901`。
-2. 挂单不能属于当前用户，否则 `40300`。
-3. `mode = donate` 时 `tradeMethod` 必须为 `自提`，否则 `40903`。
-4. 下单成功后订单 `status = pending`，挂单 `status = reserved`，两者在同一事务内完成。
-5. 订单保存 `itemId`、`productId`、`mode`、商品快照和价格快照；同款其他卖家的挂单不受影响。
-6. 捐赠订单 `price = 0`。
-
-响应 `data`：新 Order。
+订单号由服务端生成：`ZZ` + 日期 + 6 位随机十六进制，例如 `ZZ20261029A1B2C3`。主键冲突时服务端会自动重试。
 
 #### GET /orders
 
-当前用户的订单列表。
+需要登录。
 
-查询参数：
+| 参数 | 必填 | 说明 |
+| --- | --- | --- |
+| `role` | 是 | `buyer` / `seller` |
+| `status` | 否 | `pending` / `trading` / `completed` / `cancelled` |
+| `mode` | 否 | `sale` / `donate` |
 
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| role | string | 是 | `buyer` / `seller` |
-| status | string | 否 | `pending` / `trading` / `completed` / `cancelled` |
-| mode | string | 否 | `sale` / `donate` |
+返回 Order 数组，按 `createdAt` 倒序。缺少 `role` 返回 `40002`。
 
-响应 `data`：Order 数组，按 `createdAt` 倒序。
+#### GET /orders/{orderId}
 
-#### GET /orders/{id}
+需要登录。只有买家或卖家本人可查看，否则 `40300`；不存在 `40400`。返回完整 Order。
 
-订单详情。仅买家或卖家本人可访问，否则 `40300`。
-
-#### POST /orders/{id}/confirm
+#### POST /orders/{orderId}/confirm
 
 卖家确认交易。
 
-- 权限：卖家本人
-- 前置状态：`pending`
-- 结果：`status = trading`，写入 `confirmedAt`
-- 非 `pending` 返回 `40900`
+- 权限：卖家本人，否则 `40300`；
+- 前置状态：`pending`，否则 `40900`；
+- 结果：`pending → trading`，写入 `confirmedAt`；
+- 响应：更新后的 Order。
 
-响应 `data`：更新后的 Order。
-
-#### POST /orders/{id}/complete
+#### POST /orders/{orderId}/complete
 
 完成交易。
 
-- 权限：买家或卖家本人（demo 允许双方；生产环境建议仅买家确认收货）
-- 前置状态：`trading`
-- 结果：订单 `status = completed`、`completedAt`；挂单 `status = sold`
-- 非 `trading` 返回 `40900`
+- 权限：买家或卖家本人，否则 `40300`；
+- 前置状态：`trading`，否则 `40900`；
+- 结果：订单 `trading → completed`，写入 `completedAt`；挂单变为 `sold`；
+- 响应：更新后的 Order。
 
-#### POST /orders/{id}/cancel
+生产环境若改为仅买家确认收货，只需收紧此接口权限，状态机不变。
 
-取消订单。
+#### POST /orders/{orderId}/cancel
 
-- 权限：买家本人
-- 前置状态：`pending`
-- 结果：订单 `status = cancelled`、`cancelledAt`；挂单从 `reserved` 回到 `on_sale`
-- 非 `pending` 返回 `40900`
+买家取消订单。
 
-#### POST /orders/{id}/review
+- 权限：买家本人，否则 `40300`；
+- 前置状态：`pending`，否则 `40900`；
+- 结果：订单 `pending → cancelled`，写入 `cancelledAt`；挂单从 `reserved` 回到 `on_sale`；
+- 响应：更新后的 Order。
+
+#### POST /orders/{orderId}/review
 
 买家评价。
-
-- 权限：买家本人
-- 前置状态：`completed` 且 `reviewed = false`
-- 请求：
 
 ```json
 {
   "stars": 5,
-  "tags": ["描述相符", "成色很好"],
-  "text": "书和描述一致，包装也很仔细。"
+  "tags": ["描述相符", "沟通顺畅"],
+  "text": "手机成色很好，卖家很爽快。"
 }
 ```
 
-- 结果：写入 `review`、`reviewed = true`
-- 重复评价返回 `40900`
-- 捐赠订单同样可以评价
+- 权限：买家本人，否则 `40300`；
+- 前置状态：`completed` 且 `reviewed = false`，否则 `40900`；
+- `stars` 必须为 1–5；`text` 最多 500 字；
+- `tags` 会去重后写入；演示环境不校验标签白名单和数量；
+- 结果：写入 Review，订单 `reviewed = true`；
+- 重复评价返回 `40900`，不是 `40902`；
+- 响应为带 `review` 的 Order。
 
-### 5.5 卖家主页
+### 5.5 卖家主页与统计
 
-#### GET /sellers/{id}/profile
+#### GET /sellers/{sellerId}/profile
 
-卖家主页头部资料与统计。
+需要登录。用户不存在返回 `40400`。返回 SellerProfile（见 3.8）。
 
-响应 `data`：SellerProfile，见 3.7。
+#### GET /sellers/{sellerId}/items
 
-补充规则：
+需要登录。分页返回该卖家的挂单。
 
-- `soldCount` 只统计 `mode = sale` 的已完成订单；捐赠单独计入 `donatedCount`。
-- `soldAmount` 不含捐赠。
-- `avgStars` 保留 2 位小数；没有评价时返回 0。
-- `positiveRate` 为 4–5 星评价占比，四舍五入到整数。
-- 公开页面建议对买家昵称做脱敏（如“周*”），demo 直接展示昵称。
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `status` | `on_sale` | `on_sale` / `reserved` / `sold` / `off_shelf` / `all` |
+| `mode` | 空 | `sale` / `donate` |
+| `page` / `pageSize` | 1 / 12 | 常规分页 |
 
-#### GET /sellers/{id}/items
+响应为分页结构，`list` 为 Item。
 
-卖家在售商品。
+#### GET /sellers/{sellerId}/sold
 
-查询参数：`status`（默认 `on_sale`）、`mode`、`page`、`pageSize`。
-
-响应 `data`：Item 数组或分页结构。
-
-#### GET /sellers/{id}/sold
-
-卖家已完成的交易记录，包含捐赠。
-
-查询参数：`page`、`pageSize`。
-
-响应 `data`：
+需要登录。分页返回该卖家**已完成**的交易，包含捐赠。
 
 ```json
 {
   "list": [
     {
-      "orderId": "ZZ20261012007",
-      "itemId": "i32",
-      "itemTitle": "Kindle Paperwhite 4 8G",
-      "itemImg": "i2",
+      "orderId": "ZZ20261016005",
+      "itemId": "i23",
+      "itemTitle": "布艺单人休闲椅",
+      "itemImg": "i13",
       "mode": "sale",
-      "price": 499,
-      "completedAt": "2026-10-24T10:00:00+08:00",
-      "buyer": { "id": "me", "name": "奶蛙" },
-      "review": { "stars": 5, "tags": ["描述相符"] }
-    }
-  ],
-  "page": 1,
-  "pageSize": 12,
-  "total": 1,
-  "hasMore": false
-}
-```
-
-#### GET /sellers/{id}/reviews
-
-卖家收到的交易评价，用于“评价与风评”Tab。
-
-查询参数：`page`、`pageSize`。
-
-响应 `data`：
-
-```json
-{
-  "stats": {
-    "reviewCount": 4,
-    "avgStars": 4.75,
-    "positiveRate": 100
-  },
-  "tags": [
-    { "name": "沟通顺畅", "count": 3 },
-    { "name": "描述相符", "count": 2 }
-  ],
-  "list": [
-    {
-      "stars": 5,
-      "tags": ["描述相符", "沟通顺畅"],
-      "text": "椅子很稳，卖家还帮忙搬下楼，感谢！",
-      "createdAt": "2026-10-17T09:45:00+08:00",
+      "price": 399,
+      "completedAt": "2026-10-22T05:36:00+08:00",
       "buyer": { "id": "u3", "name": "周雨", "avatar": "avatar_u3.png" },
-      "item": { "id": "i4", "title": "布艺单人休闲椅", "img": "i4" },
-      "orderId": "ZZ20261016005"
+      "review": { "stars": 5, "tags": ["描述相符", "沟通顺畅"] }
     }
   ],
   "page": 1,
   "pageSize": 12,
   "total": 4,
-  "hasMore": false
+  "hasMore": true
 }
 ```
 
-### 5.6 卖家统计
+`review` 只含 `stars` 与 `tags`，没有正文；未评价时为 `null`。
 
-#### GET /seller/stats
+#### GET /sellers/{sellerId}/reviews
 
-卖家工作台顶部数据卡。
-
-响应 `data`：
+需要登录。用户不存在返回 `40400`。
 
 ```json
 {
-  "onSaleCount": 3,
-  "pendingOrderCount": 1,
-  "completedAmount": 1698,
-  "donatedCount": 1
+  "stats": { "reviewCount": 4, "avgStars": 4.75, "positiveRate": 100.0 },
+  "tags": [{ "name": "沟通顺畅", "count": 3 }],
+  "list": [],
+  "page": 1,
+  "pageSize": 12,
+  "total": 4,
+  "hasMore": true
 }
 ```
 
-| 字段 | 说明 |
-| --- | --- |
-| onSaleCount | 当前用户在售挂单数 |
-| pendingOrderCount | 当前用户作为卖家的待确认订单数 |
-| completedAmount | 当前用户作为卖家的已完成出售订单金额合计（不含捐赠） |
-| donatedCount | 当前用户作为卖家的已完成捐赠订单数 |
+`list` 为独立 Review（含 `buyer` 与 `item`），按 `createdAt` 倒序。
 
-### 5.7 元数据
+#### GET /seller/stats
+
+需要登录。当前用户的工作台统计：
+
+```json
+{
+  "onSaleCount": 4,
+  "pendingOrderCount": 1,
+  "completedAmount": 4958,
+  "donatedCount": 1,
+  "soldCount": 3,
+  "reviewCount": 4,
+  "avgStars": 4.75,
+  "positiveRate": 100.0
+}
+```
+
+`completedAmount` 与 `soldCount` 只统计出售订单，捐赠单独计入 `donatedCount`。
+
+### 5.6 元数据与快照
 
 #### GET /categories
 
-返回分类、成色和流转方式枚举。
+公开接口。
 
 ```json
 {
@@ -974,251 +984,130 @@
 }
 ```
 
-## 6. 近似搜索规范
+#### GET /bootstrap
 
-### 6.1 目标
+需要登录。返回 1.3 节描述的全量快照。前端每次登录和每次写操作成功后都应重新拉取，避免内存状态与数据库分叉。
 
-校园二手场景里，用户经常输入不完整、有错别字或同义表达，例如：
+---
 
-- `macbok` → `MacBook Air`
-- `平果手机` → `iPhone`
-- `单车` → `公路自行车`
-- `降噪耳机` → `AirPods Pro` / `Sony WH-1000XM4`
+## 6. 近似搜索实现
 
-demo 在浏览器内完成轻量打分；生产环境建议使用 PostgreSQL `pg_trgm` 或 Elasticsearch。
+### 6.1 归一化与同义词
 
-### 6.2 前端评分逻辑（demo）
+1. 转小写并去掉所有空白；
+2. 内置一层同义词表，命中后把扩展词一起参与匹配；
+3. 只查标题、描述、分类三个字段，不做卖家昵称和地点匹配。
 
-1. 归一化：转小写，去掉空格、标点和分隔符。
-2. 精确匹配：字段包含完整查询串时，直接取该字段权重。
-3. 中文相似度：对查询串和字段做 bigram，计算 Dice 系数。
-4. 短查询补充：查询长度 2–5 时，计算字符重合率，缓解中文错别字。
-5. 英文 token：按空格和分隔符切 token，对长度 ≥3 的 token 计算 Levenshtein 相似度，阈值 0.6。
-6. 同义词扩展：内置同义词表，命中后把扩展词也作为匹配项。
-7. 字段权重：
+常见映射包括：
+
+| 输入 | 扩展 |
+| --- | --- |
+| `手机` | `iphone`、`智能机` |
+| `平果手机` | `iphone` |
+| `macbok` | `macbook` |
+| `笔记本` | `macbook`、`电脑` |
+| `单车` | `自行车`、`公路车` |
+| `自行车` | `单车`、`公路车` |
+| `降噪耳机` | `airpods`、`sony` |
+| `耳机` | `airpods`、`蓝牙耳机` |
+| `充电宝` | `移动电源` |
+| `固态` / `硬盘` | `ssd`、`固态硬盘` |
+
+### 6.2 打分
+
+字段权重：
 
 | 字段 | 权重 |
 | --- | --- |
 | 标题 | 1.00 |
-| 描述 | 0.62 |
-| 分类 | 0.55 |
-| 成色 | 0.35 |
-| 卖家昵称 | 0.25 |
-| 交易地点 | 0.20 |
+| 描述 | 0.78 |
+| 分类 | 0.60 |
 
-8. 最终分数取各字段最高分并截断到 0–1；默认阈值 `0.34`。
-9. `matchType`：任一字段包含完整查询串为 `exact`，否则为 `fuzzy`。
-10. 排序：有查询且用户选择“最新发布”时按分数倒序；用户选择价格排序时价格优先。
+对每个字段：
 
-### 6.3 后端实现建议
+- 查询词被字段包含：得分 `(0.82 + 0.18 × 覆盖率) × 权重`，覆盖率 = 查询长度 / 字段长度；
+- 不包含：取中文 bigram Dice 系数与英文/数字编辑距离相似度（× 0.95）的较大值，再乘权重；
+- 所有字段、所有同义词扩展取最高分，保留 3 位小数并截断到 0–1。
 
-- PostgreSQL：启用 `pg_trgm`，对 `title`、`desc`、`category` 建 GIN 索引，使用 `similarity()` 和 `%` 运算符。
-- Elasticsearch：使用 `multi_match` + `fuzziness: AUTO` + `edge_ngram`，并对标题加权。
-- 同义词表放配置中心，支持运营维护。
-- 结果返回 `score` 和 `matchType`，便于前端展示“近似匹配”标记。
-- 对空查询、纯符号查询直接返回普通列表，避免打分开销。
+匹配类型：
+
+- 原始查询词被任一字段包含时 `matchType = "exact"`；
+- 只有同义词或模糊相似命中时 `matchType = "fuzzy"`；
+- `match=exact` 会丢弃所有非 `exact` 结果；
+- `match=fuzzy` 会丢弃分数低于 `minScore` 的结果，默认 `0.34`。
+
+排序：有搜索词且用户选择“最新发布”时按相关度倒序；显式选择价格排序时价格优先。
+
+---
 
 ## 7. 状态机
 
-### 7.1 商品（单条挂单）
+### 7.1 挂单
 
 ```
-               买家下单                卖家确认               完成交易
-  on_sale ───────────────▶ reserved ───────────────▶ reserved ───────────────▶ sold
-     │                        │
-     │ 卖家下架                │ 买家取消
-     ▼                        ▼
- off_shelf ◀──── 上架 ──── on_sale
+on_sale ──买家下单──▶ reserved ──完成交易──▶ sold
+   │                      │
+   │ 卖家下架              │ 买家取消
+   ▼                      ▼
+off_shelf ──卖家上架──▶ on_sale
 ```
 
 规则：
 
-- 只有 `on_sale` 可以被下单；
-- 下单即锁定为 `reserved`，防止同一挂单超卖；
+- 只有 `on_sale` 可下单；
+- 下单即锁为 `reserved`，防止同一挂单超卖；
 - 订单取消，挂单回 `on_sale`；
 - 订单完成，挂单变 `sold`；
-- `reserved` / `sold` 不允许上下架或编辑状态；
-- 同款其他卖家的挂单不受影响，商品聚合页继续展示其他在售挂单。
+- `reserved` / `sold` 不允许编辑或上下架；
+- 同款其他卖家的挂单不受影响。
 
 ### 7.2 订单
 
 ```
-  pending ──卖家确认──▶ trading ──完成交易──▶ completed
-     │
-     └──买家取消──▶ cancelled
+pending ──卖家确认──▶ trading ──完成交易──▶ completed
+   │
+   └──买家取消──▶ cancelled
 ```
 
-每次状态变更都必须校验前置状态，非法流转返回 `40900`。
+每次状态变更都在事务中校验前置状态，并使用条件更新防止并发重复流转；非法流转返回 `40900`。
 
 ### 7.3 捐赠
 
-捐赠复用订单状态机，不新增状态：
+捐赠复用同一套订单状态机：
 
 - 发布时 `mode = donate`、`price = 0`；
-- 下单时 `tradeMethod` 固定为 `自提`；
+- 下单时 `tradeMethod` 只能是 `自提`，否则 `40903`；
 - 订单、评价、取消、完成规则与出售一致；
-- 统计时 `soldAmount` 不含捐赠，单独统计 `donatedCount`。
+- 统计时成交额与出售单数不含捐赠，捐赠单独计算。
 
-## 8. Demo 与接口的映射
+---
 
-| Demo 函数 / 位置 | 对应接口 | 说明 |
+## 8. 静态入口与同源部署
+
+| 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `enterDemo()` | `POST /auth/login` | 直接进入，不请求网络 |
-| `searchOffers()` / `filteredGroups()` | `GET /items?groupBy=product` | 本地过滤、同款聚合、模糊打分 |
-| `scoreItem()` | `GET /items?match=fuzzy` | 本地 bigram / 编辑距离 / 同义词 |
-| `getItem(id)` | `GET /items/{id}` | 从 `DB.items` 查找 |
-| `sameProductOffers(item)` | `GET /items/{id}` 的 `sameProductOffers` | 同款其他卖家 |
-| `startSameItem()` / `submitPublish()` | `POST /items` / `PATCH /items/{id}` | 带 `productId` 发布或编辑 |
-| `toggleItemStatus(id)` | `PATCH /items/{id}/status` | 上架 / 下架 |
-| `commentsForItem(id)` | `GET /items/{id}/comments` | 一级评论 + 卖家回复 |
-| `submitComment(itemId)` | `POST /items/{id}/comments` | 一级评论 |
-| `submitReply(commentId)` | `POST /items/{id}/comments` + `parentId` | 卖家回复 |
-| `deleteComment(id)` | `DELETE /comments/{id}` | 删除自己的评论 |
-| `placeOrder(itemId)` | `POST /orders` | 下单 / 申请领取，挂单变 `reserved` |
-| `roleOrders()` | `GET /orders?role=` | 按当前角色过滤 |
-| `confirmOrder(id)` | `POST /orders/{id}/confirm` | `pending → trading` |
-| `completeOrder(id)` | `POST /orders/{id}/complete` | `trading → completed`，挂单变 `sold` |
-| `cancelOrder(id)` | `POST /orders/{id}/cancel` | `pending → cancelled`，挂单回 `on_sale` |
-| `submitReview()` | `POST /orders/{id}/review` | 写入评价并置 `reviewed` |
-| `reviewsForItem(id)` | `GET /items/{id}/reviews` | 从订单聚合评价 |
-| `sellerStats(id)` | `GET /sellers/{id}/profile` + `/reviews` | 在售、已售、捐出、好评率、标签 |
-| `renderSellerProfile(id)` | `GET /sellers/{id}/profile` / `/items` / `/sold` / `/reviews` | 卖家主页三个 Tab |
-| `renderSellerHome()` 中的统计 | `GET /seller/stats` | 在售、待处理、成交额、已捐出 |
-| `renderChangelog()` | 无 | 站内静态版本记录，与 `CHANGELOG.md` 同步 |
+| GET | `/` | 服务信息：`service`、`version`、`docs`、`frontend`、`offline_seed`、`api_base` |
+| GET | `/app` | 返回仓库根目录 `index.html` |
+| GET | `/offline-seed.js` | 同源返回仓库根目录 `offline-seed.js`（`Cache-Control: no-cache`） |
+| GET | `/app/offline-seed.js` | 同上，兼容 `/app/` 形式的相对路径 |
+| GET | `/docs` | Swagger UI |
+| GET | `/openapi.json` | OpenAPI 描述 |
 
-## 9. 请求示例
+后端已开启 CORS（允许所有来源、方法和请求头），因此 `file://` 打开前端或使用独立静态服务器也能访问 API。演示时仍推荐 `http://127.0.0.1:8000/app`，因为前后端同源，且能同源加载 `offline-seed.js`。
 
-### 9.1 同款聚合 + 近似搜索
+`GET /app` 找不到 `index.html` 时返回 `40400`。
 
-```http
-GET /api/v1/items?q=macbok&match=fuzzy&groupBy=product&page=1&pageSize=12
-Authorization: Bearer <token>
-```
+---
 
-```json
-{
-  "code": 0,
-  "message": "ok",
-  "data": {
-    "list": [
-      {
-        "productId": "p_macbook_air",
-        "title": "MacBook Air M1 8+256",
-        "category": "数码",
-        "mode": "sale",
-        "img": "i7",
-        "minPrice": 3499,
-        "sellerCount": 2,
-        "offerCount": 2,
-        "score": 0.78,
-        "matchType": "fuzzy",
-        "offers": [
-          {
-            "id": "i24",
-            "sellerId": "u4",
-            "sellerName": "许知远",
-            "price": 3499,
-            "condition": "9成新",
-            "status": "on_sale",
-            "location": "西苑 2 栋"
-          }
-        ]
-      }
-    ],
-    "page": 1,
-    "pageSize": 12,
-    "total": 1,
-    "hasMore": false
-  }
-}
-```
+## 9. 演示边界与后续方向
 
-### 9.2 发布捐赠
+当前实现面向课程演示，以下能力不在契约内：
 
-```http
-POST /api/v1/items
-Authorization: Bearer <token>
-Content-Type: application/json
-```
+- 密码校验、注册、找回密码、token 过期与刷新；
+- 支付、担保交易、物流跟踪、退款；
+- 图片上传、对象存储、内容审核；
+- 站内私信、实时推送（双窗口演示需要手动刷新对方页面）；
+- 评论点赞、举报、多级嵌套；
+- 多实例部署、限流、审计、隐私脱敏。
 
-```json
-{
-  "title": "考研英语真题 2010-2025",
-  "price": 0,
-  "originalPrice": 0,
-  "mode": "donate",
-  "category": "图书",
-  "condition": "8成新",
-  "img": "i18",
-  "desc": "真题和答案解析都全，部分页面有铅笔笔记。毕业清宿舍，免费送给需要的同学。",
-  "location": "东苑 5 栋"
-}
-```
-
-### 9.3 卖家回复评论
-
-```http
-POST /api/v1/items/i7/comments
-Authorization: Bearer <seller_token>
-Content-Type: application/json
-```
-
-```json
-{
-  "content": "120 次，健康 91%。可以来北苑当面验机。",
-  "parentId": "c1"
-}
-```
-
-### 9.4 捐赠下单
-
-```http
-POST /api/v1/orders
-Authorization: Bearer <buyer_token>
-Content-Type: application/json
-```
-
-```json
-{
-  "itemId": "i27",
-  "tradeMethod": "自提",
-  "message": "我今晚可以来取，谢谢！"
-}
-```
-
-### 9.5 状态冲突
-
-```json
-{
-  "code": 40901,
-  "message": "这件商品已经被其他买家预订",
-  "data": null
-}
-```
-
-## 10. 后端实现建议
-
-1. **下单事务**：创建订单与把挂单改为 `reserved` 必须在同一事务中完成；建议对挂单行加锁或使用条件更新 `WHERE status = 'on_sale'`，避免并发超卖。
-2. **同款隔离**：订单只锁定 `itemId` 对应的挂单，不要把整个 `productId` 下的其他卖家挂单一起锁定。
-3. **状态校验**：所有状态变更接口先校验前置状态，再写入，不要只依赖前端按钮。
-4. **权限校验**：编辑商品、确认订单、取消订单、评价、卖家回复、删除评论都必须校验当前用户与资源的归属关系。
-5. **评论规则**：一级评论任意登录用户可发；卖家回复仅限该挂单卖家；每条一级评论最多一条回复；删除一级评论级联删除回复。
-6. **内容安全**：评论和商品描述必须转义或做富文本白名单；建议敏感词过滤、频率限制、举报和审计。
-7. **订单快照**：订单保存商品标题、图片、价格、`productId`、`mode` 快照，卖家后续改价或改同款不影响历史订单。
-8. **金额**：当前约定为整数元；捐赠固定 0。如果后续支持小数，统一改为整数分。
-9. **搜索**：近似搜索建议使用 `pg_trgm` 或 Elasticsearch；同义词表配置化；对搜索结果返回 `score` / `matchType`。
-10. **卖家统计**：`soldCount`、`soldAmount` 排除捐赠，`donatedCount` 单独统计；统计结果可缓存，订单状态变化时失效。
-11. **隐私**：公开卖家主页的交易记录和评价中，建议对买家昵称脱敏，不返回联系方式。
-12. **幂等**：确认、完成、取消、评价、卖家回复在重复调用时应返回明确的冲突码，而不是重复写入。
-
-## 11. v1 → v2 迁移说明
-
-| 对象 | 迁移动作 |
-| --- | --- |
-| Item | 新增 `productId`，默认 `"p" + id`；新增 `mode`，默认 `"sale"` |
-| Item | 同款商品按业务规则补相同的 `productId`；捐赠商品补 `mode = "donate"`、`price = 0` |
-| Order | 新增 `productId`、`mode`、`itemTitle`、`itemImg` 快照，从关联挂单回填 |
-| Comment | 新建评论表 / 集合，历史数据无评论时为空 |
-| 搜索 | 为标题、描述、分类补充全文 / trigram 索引 |
-| 统计 | 新增 `donatedCount`；`completedAmount` 排除捐赠 |
-| 前端 | `localStorage` 从 `zz_demo_v1` 迁移到 `zz_demo_v2`，保留用户创建的商品和订单，并合并新演示数据 |
+如果继续演进，优先保持响应包、错误码和状态机不变，替换认证、存储与实时层即可。

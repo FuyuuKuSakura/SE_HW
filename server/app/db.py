@@ -5,6 +5,8 @@
   而且 sqlite3 的行锁 + rowcount 正好用来实现"条件更新防超卖"。
 - 每个请求开一条连接，请求结束关闭。SQLite 打开连接极便宜，
   比维护连接池更简单，也不会踩到"多线程共用连接"的坑。
+- schema.sql 使用 IF NOT EXISTS，可以在每次启动时安全重放；
+  老数据库缺的列由 _migrate_columns 先补齐，再执行 schema。
 """
 import os
 import sqlite3
@@ -33,10 +35,32 @@ def get_db():
         conn.close()
 
 
+def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
+    return bool(conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+    ).fetchone())
+
+
+def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    # init_schema 用的连接没有 Row 工厂，所以按位置取列名（PRAGMA 第 2 列）
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _migrate_columns(conn: sqlite3.Connection) -> None:
+    """老库补列。必须在执行 schema.sql 之前跑，因为新触发器会引用这些列。"""
+    if not _table_exists(conn, "items"):
+        return
+    cols = _columns(conn, "items")
+    if "updated_at" not in cols:
+        conn.execute("ALTER TABLE items ADD COLUMN updated_at TEXT")
+    conn.execute("UPDATE items SET updated_at = created_at WHERE updated_at IS NULL")
+
+
 def init_schema() -> None:
     conn = sqlite3.connect(DB_PATH)
     try:
         conn.execute("PRAGMA journal_mode = WAL")
+        _migrate_columns(conn)
         with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
             conn.executescript(f.read())
         conn.commit()

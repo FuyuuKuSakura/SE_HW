@@ -1,4 +1,4 @@
-"""专专 · 校园二手流转平台 —— 后端入口。
+"""传传 · 校园二手流转平台 —— 后端入口。
 
 启动：
     cd server
@@ -7,6 +7,7 @@
 
 接口文档： http://127.0.0.1:8000/docs
 前端页面： http://127.0.0.1:8000/app   （把仓库里的 index.html 放回来即可）
+离线种子： http://127.0.0.1:8000/offline-seed.js
 """
 import os
 from contextlib import asynccontextmanager
@@ -15,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.db import BASE_DIR, is_empty
+from app.db import BASE_DIR, init_schema, is_empty
 from app.errors import register_error_handlers
 from app.routers import (
     auth_routes,
@@ -31,11 +32,13 @@ REPO_DIR = os.path.dirname(BASE_DIR)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # 第一次启动时自动建表 + 灌种子数据，组员 clone 下来不需要额外操作
+    # 每次启动都重放 schema：老库补 updated_at 列 / 新触发器与索引，幂等安全。
+    init_schema()
+    # 第一次启动时自动灌种子数据，组员 clone 下来不需要额外操作
     if is_empty():
         import seed
         seed.build()
-        print("[专专] 数据库为空，已自动建表并灌入种子数据（41 商品 / 13 订单）")
+        print("[传传] 数据库为空，已自动建表并灌入种子数据（41 商品 / 13 订单）")
     yield
 
 
@@ -45,13 +48,14 @@ DESCRIPTION = """
 * 认证方式：`Authorization: Bearer <token>`，token 从 `POST /api/v1/auth/login` 获取
 * 统一响应：`{"code": 0, "message": "ok", "data": ...}`
 * 错误响应：`{"code": 40901, "message": "...", "data": null}`
+* 离线种子：`GET /offline-seed.js` 返回仓库根目录的 `offline-seed.js`
 
 演示账号：`naiwa`（奶蛙）、`u2`（陈默）、`u3`（周雨）、`u4`、`u5`、`u6`，密码随意。
 开两个浏览器窗口分别登录买家和卖家，就能演示真实的一买一卖。
 """
 
 app = FastAPI(
-    title="专专 · 校园二手流转平台 API",
+    title="传传 · 校园二手流转平台 API",
     version="2.0.0",
     description=DESCRIPTION,
     lifespan=lifespan,
@@ -80,10 +84,11 @@ app.include_router(meta_routes.router, prefix=API)
 @app.get("/", include_in_schema=False)
 def index():
     return JSONResponse({
-        "service": "专专 · 校园二手流转平台 API",
+        "service": "传传 · 校园二手流转平台 API",
         "version": "2.0.0",
         "docs": "/docs",
         "frontend": "/app",
+        "offline_seed": "/offline-seed.js",
         "api_base": API,
     })
 
@@ -98,6 +103,28 @@ def frontend():
             status_code=404,
         )
     return FileResponse(path, media_type="text/html")
+
+
+@app.get("/offline-seed.js", include_in_schema=False)
+@app.get("/app/offline-seed.js", include_in_schema=False)
+def offline_seed():
+    """同源提供仓库根目录的离线种子，供 file:// 或 API 故障时兜底。
+
+    前端 index.html 通过 <script src="offline-seed.js"> 引入；
+    直接访问 http://127.0.0.1:8000/app 时 URL 解析到 /offline-seed.js，
+    访问 /app/ 形式时命中 /app/offline-seed.js 别名。
+    """
+    path = os.path.join(REPO_DIR, "offline-seed.js")
+    if not os.path.exists(path):
+        return JSONResponse(
+            {"code": 40400, "message": "没有找到 offline-seed.js，请确认它在仓库根目录"},
+            status_code=404,
+        )
+    return FileResponse(
+        path,
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 if __name__ == "__main__":

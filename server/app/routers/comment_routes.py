@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Query
 
 from ..db import get_db
 from ..errors import ApiError, ok
+from ..responses import CommentOut, CommentPageOut, DeletedOut, Envelope
 from ..schemas import CommentCreate
 from ..security import current_uid
 from ..serializers import comment_out
@@ -30,7 +31,8 @@ def _now() -> str:
     return datetime.now(CST).isoformat(timespec="seconds")
 
 
-@items_router.get("/{item_id}/comments", summary="一级评论分页列表（内嵌一条卖家回复）")
+@items_router.get("/{item_id}/comments", response_model=Envelope[CommentPageOut],
+                  summary="一级评论分页列表（内嵌一条卖家回复）")
 def list_comments(
     item_id: str,
     page: int = Query(1, ge=1),
@@ -63,7 +65,8 @@ def list_comments(
                "total": total, "hasMore": page * page_size < total})
 
 
-@items_router.post("/{item_id}/comments", summary="发布评论或卖家回复")
+@items_router.post("/{item_id}/comments", response_model=Envelope[CommentOut],
+                   summary="发布评论或卖家回复")
 def create_comment(item_id: str, body: CommentCreate, uid: str = Depends(current_uid)):
     content = (body.content or "").strip()
     if not 1 <= len(content) <= 200:
@@ -105,7 +108,8 @@ def create_comment(item_id: str, body: CommentCreate, uid: str = Depends(current
             return ok(comment_out(row))
 
 
-@comments_router.delete("/{comment_id}", summary="删除自己的评论或回复")
+@comments_router.delete("/{comment_id}", response_model=Envelope[DeletedOut],
+                        summary="删除自己的评论或回复")
 def delete_comment(comment_id: str, uid: str = Depends(current_uid)):
     with get_db() as conn:
         with conn:

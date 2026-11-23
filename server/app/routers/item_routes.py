@@ -1,4 +1,5 @@
 """/items 与 /products 路由：市场列表、同款聚合、发布、编辑、上下架。"""
+import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -6,6 +7,13 @@ from fastapi import APIRouter, Depends, Query
 
 from ..db import get_db
 from ..errors import ApiError, ok
+from ..responses import (
+    Envelope,
+    ItemDetailOut,
+    ItemOut,
+    ItemPageOut,
+    ReviewPageOut,
+)
 from ..schemas import ItemCreate, ItemPatch, StatusPatch
 from ..search import score_item
 from ..security import current_uid
@@ -14,6 +22,10 @@ from ..serializers import item_out, offer_brief, review_out
 router = APIRouter(tags=["商品"])
 
 CST = timezone(timedelta(hours=8))
+
+# PATCH 时不允许显式传 null 的非空列。其余字段（originalPrice / img / desc / location）
+# 允许显式 null，用于清空可选信息。
+NON_NULLABLE_PATCH_FIELDS = ("title", "price", "mode", "category", "condition")
 
 
 def _now() -> str:
@@ -29,15 +41,13 @@ def _get_item_row(conn, item_id: str):
     ).fetchone()
 
 
-def _next_item_id(conn) -> str:
-    row = conn.execute(
-        "SELECT MAX(CAST(SUBSTR(id, 2) AS INTEGER)) FROM items WHERE id LIKE 'i%'"
-    ).fetchone()
-    return f"i{(row[0] or 0) + 1}"
+def _new_item_id() -> str:
+    """UUID 后缀生成挂单 ID，避免并发发布时 MAX(id)+1 撞车。"""
+    return "i" + uuid.uuid4().hex[:12]
 
 
 # --------------------------------------------------------------------- 列表
-@router.get("", summary="买家市场列表（支持同款聚合与近似搜索）")
+@router.get("", response_model=Envelope[ItemPageOut], summary="买家市场列表（支持同款聚合与近似搜索）")
 def list_items(
     q: str = "",
     match: str = Query("fuzzy", pattern="^(fuzzy|exact)$"),
@@ -147,7 +157,7 @@ def _sort_groups(groups: list[dict], sort: str) -> list[dict]:
 
 
 # --------------------------------------------------------------------- 我的商品
-@router.get("/mine", summary="我发布的挂单（卖家工作台）")
+@router.get("/mine", response_model=Envelope[list[ItemOut]], summary="我发布的挂单（卖家工作台）")
 def my_items(
     status: str | None = Query(None, pattern="^(on_sale|reserved|sold|off_shelf)$"),
     mode: str | None = Query(None, pattern="^(sale|donate)$"),
@@ -168,7 +178,7 @@ def my_items(
 
 
 # --------------------------------------------------------------------- 详情
-@router.get("/{item_id}", summary="挂单详情")
+@router.get("/{item_id}", response_model=Envelope[ItemDetailOut], summary="挂单详情")
 def get_item(item_id: str, uid: str = Depends(current_uid)):
     with get_db() as conn:
         row = _get_item_row(conn, item_id)
@@ -213,7 +223,7 @@ def get_item(item_id: str, uid: str = Depends(current_uid)):
 
 
 # --------------------------------------------------------------------- 发布
-@router.post("", summary="发布挂单")
+@router.post("", response_model=Envelope[ItemOut], summary="发布挂单")
 def create_item(body: ItemCreate, uid: str = Depends(current_uid)):
     price = body.price or 0
     if body.mode == "donate":
@@ -231,27 +241,49 @@ def create_item(body: ItemCreate, uid: str = Depends(current_uid)):
                 if not exists:
                     raise ApiError(400, 40002, f"productId {pid} 不存在，不传该字段将自动新建同款")
             else:
-                pid = "p_" + uuid.uuid4().hex[:8]
+                pid = "p_" + uuid.uuid4().hex[:12]
                 conn.execute(
                     "INSERT INTO products(product_id, title, category, mode, created_at) VALUES (?,?,?,?,?)",
                     (pid, body.title, body.category, body.mode, _now()),
                 )
 
-            item_id = _next_item_id(conn)
-            conn.execute(
-                """INSERT INTO items(id, product_id, seller_id, title, price, original_price, mode,
-                                     category, condition, img, description, location, status, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'on_sale',?)""",
-                (item_id, pid, uid, body.title, price, body.original_price, body.mode,
-                 body.category, body.condition, body.img, body.desc, body.location, _now()),
-            )
+            now = _now()
+            item_id = None
+            for attempt in range(5):
+                candidate = _new_item_id()
+                conn.execute("SAVEPOINT item_insert")
+                try:
+                    conn.execute(
+                        """INSERT INTO items(id, product_id, seller_id, title, price, original_price, mode,
+                                             category, condition, img, description, location, status,
+                                             created_at, updated_at)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'on_sale',?,?)""",
+                        (candidate, pid, uid, body.title, price, body.original_price, body.mode,
+                         body.category, body.condition, body.img, body.desc, body.location, now, now),
+                    )
+                    conn.execute("RELEASE item_insert")
+                    item_id = candidate
+                    break
+                except sqlite3.IntegrityError as exc:
+                    conn.execute("ROLLBACK TO item_insert")
+                    conn.execute("RELEASE item_insert")
+                    raw = str(exc)
+                    pk_conflict = "items.id" in raw or "PRIMARY KEY" in raw
+                    if pk_conflict and attempt < 4:
+                        continue
+                    if pk_conflict:
+                        raise ApiError(500, 50000, "生成挂单 ID 失败，请重试") from exc
+                    raise ApiError(400, 40002, "挂单写入失败，请检查价格、分类与成色") from exc
+
+            if not item_id:
+                raise ApiError(500, 50000, "生成挂单 ID 失败，请重试")
             row = _get_item_row(conn, item_id)
 
     return ok(item_out(row))
 
 
 # --------------------------------------------------------------------- 编辑
-@router.patch("/{item_id}", summary="编辑挂单（仅商品归属人）")
+@router.patch("/{item_id}", response_model=Envelope[ItemOut], summary="编辑挂单（仅商品归属人）")
 def patch_item(item_id: str, body: ItemPatch, uid: str = Depends(current_uid)):
     with get_db() as conn:
         with conn:
@@ -267,6 +299,13 @@ def patch_item(item_id: str, body: ItemPatch, uid: str = Depends(current_uid)):
             if not fields:
                 raise ApiError(400, 40002, "没有需要修改的字段")
 
+            null_fields = [k for k in NON_NULLABLE_PATCH_FIELDS if k in fields and fields[k] is None]
+            if null_fields:
+                raise ApiError(
+                    400, 40002,
+                    f"{', '.join(null_fields)} 不能为 null；要清空可选信息请只传 img/desc/originalPrice/location",
+                )
+
             mode = fields.get("mode", row["mode"])
             price = fields.get("price", row["price"])
             if mode == "donate":
@@ -281,6 +320,8 @@ def patch_item(item_id: str, body: ItemPatch, uid: str = Depends(current_uid)):
             for key, value in fields.items():
                 sets.append(f"{column_map.get(key, key)} = ?")
                 params.append(value)
+            sets.append("updated_at = ?")
+            params.append(_now())
             params.append(item_id)
             conn.execute(f"UPDATE items SET {', '.join(sets)} WHERE id = ?", params)
 
@@ -288,7 +329,7 @@ def patch_item(item_id: str, body: ItemPatch, uid: str = Depends(current_uid)):
     return ok(item_out(updated))
 
 
-@router.patch("/{item_id}/status", summary="上架 / 下架")
+@router.patch("/{item_id}/status", response_model=Envelope[ItemOut], summary="上架 / 下架")
 def patch_status(item_id: str, body: StatusPatch, uid: str = Depends(current_uid)):
     with get_db() as conn:
         with conn:
@@ -299,13 +340,16 @@ def patch_status(item_id: str, body: StatusPatch, uid: str = Depends(current_uid
                 raise ApiError(403, 40300, "只能操作自己发布的挂单")
             if row["status"] in ("reserved", "sold"):
                 raise ApiError(409, 40900, f"当前状态 {row['status']} 不允许上下架")
-            conn.execute("UPDATE items SET status = ? WHERE id = ?", (body.status, item_id))
+            conn.execute(
+                "UPDATE items SET status = ?, updated_at = ? WHERE id = ?",
+                (body.status, _now(), item_id),
+            )
             updated = _get_item_row(conn, item_id)
     return ok(item_out(updated))
 
 
 # --------------------------------------------------------------------- 交易评价
-@router.get("/{item_id}/reviews", summary="该挂单的交易评价")
+@router.get("/{item_id}/reviews", response_model=Envelope[ReviewPageOut], summary="该挂单的交易评价")
 def item_reviews(
     item_id: str,
     page: int = Query(1, ge=1),

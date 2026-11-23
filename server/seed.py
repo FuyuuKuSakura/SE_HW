@@ -125,7 +125,7 @@ def build() -> None:
         conn.close()
 
 
-def check(conn=None) -> None:
+def check(conn=None) -> bool:
     own = conn is None
     if own:
         conn = connect()
@@ -168,6 +168,7 @@ def check(conn=None) -> None:
                OR (o.mode='donate' AND (o.price<>0 OR o.trade_method<>'自提'))"""
         ).fetchone()[0]
         print("金额/流转方式违规订单：", bad_money)
+        consistent = not any((bad, orphan, stuck, third, bad_money))
 
         print("卖家统计视图：")
         for r in conn.execute(
@@ -175,6 +176,7 @@ def check(conn=None) -> None:
             "review_count, avg_stars, positive_rate FROM v_seller_stats ORDER BY seller_id"
         ):
             print("  ", dict(r))
+        return consistent
     finally:
         if own:
             conn.close()
@@ -182,7 +184,7 @@ def check(conn=None) -> None:
 
 if __name__ == "__main__":
     if "--check" in sys.argv:
-        check()
+        raise SystemExit(0 if check() else 1)
     else:
         build()
         print("种子数据已写入 zzj.db")
