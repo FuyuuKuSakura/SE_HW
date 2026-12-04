@@ -1,8 +1,9 @@
 """/categories、/products/{id}、/bootstrap 路由。
 
 /bootstrap 是给前端「内存缓存」模式用的扩展接口：
-一次拿到当前用户的完整数据快照，前端保留 DB 对象、只把 loadDB/save 换成它，
-13 处读逻辑一行都不用改（见 README「前端接入」）。
+一次拿到当前用户的完整数据快照，前端用同一套 DB 结构渲染；
+在线写操作成功后重新拉取，离线时把 offline-seed.js 的快照灌入同一结构，
+读逻辑不需要区分数据来自接口还是本地种子。
 """
 from fastapi import APIRouter, Depends
 

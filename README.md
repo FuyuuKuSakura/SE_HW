@@ -2,9 +2,9 @@
 
 传传是一个校园闲置流转平台：买家逛市场、下单、评价，卖家发布、确认、完成交易。当前版本把原来的单文件前端接到了真实的 FastAPI + SQLite 后端，支持两个浏览器窗口用不同账号完成一买一卖；同时保留可明确标识的离线演示模式。
 
-- 产品版本：**0.0.2**
+- 产品版本：**0.0.3**
 - API：**v2**，前缀 `/api/v1`
-- 前端：根目录 `index.html`（单文件、原生 JS、Hash 路由）
+- 前端：根目录 `index.html`（单文件逻辑、原生 JS、Hash 路由）+ `assets/` 静态图片
 - 后端：`server/`（FastAPI + SQLite）
 
 ## 30 秒启动
@@ -50,7 +50,8 @@ python seed.py --check      # 只做一致性检查
 ┌──────────────────────────── 浏览器 ────────────────────────────┐
 │  index.html                                                    │
 │  ├── 在线模式：fetch /api/v1 → 内存快照 → 页面                   │
-│  └── 离线模式：offline-seed.js → localStorage → 页面             │
+│  ├── 离线模式：offline-seed.js → localStorage → 页面             │
+│  └── 图片：assets/images.js + assets/avatars.js → assets/img    │
 └───────────────┬───────────────────────────────┬────────────────┘
                 │ 在线                          │ 离线
                 ▼                               ▼
@@ -140,7 +141,7 @@ python seed.py --check
 
 测试自动选择空闲端口并用临时数据库运行，不会修改 `server/zzj.db`；进程结束即删除临时库。
 
-前端是原生 JS 单文件，没有构建步骤；CI 中可对 `index.html` 做静态 smoke 检查（确认 `offline-seed.js` 引用、`window.CC_OFFLINE_SEED`、在线/离线分支和 10 个写接口调用存在），不依赖 npm 包。
+前端是原生 JS 单文件页面，没有构建步骤；CI 中可对 `index.html` 做静态 smoke 检查（确认 `offline-seed.js`、`assets/` 图片脚本引用、内联脚本语法和离线种子结构），不依赖 npm 包。
 
 ## CI
 
@@ -149,10 +150,11 @@ CI 配置在 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，复用仓�
 - **后端任务**：Ubuntu，Python 3.10 与 3.13 矩阵，Node.js 20；
   1. `bash -n server/run.sh` 检查启动脚本语法；
   2. `make seed-check`：隔离数据库 + 种子一致性断言；
-  3. `make test`：隔离数据库跑完整 HTTP 自测，并用 `check_test_report.py` 检查 `FAIL`、崩溃标志和用例数；
-  4. `make launcher-check`：验证正常启动保留数据、只有显式 `--reset` 才重建；
-  5. `make frontend-smoke`：静态检查 + `/app`、同源 `offline-seed.js`、`/bootstrap` 与离线种子 id 集合一致；
-  6. `make brand-check`：确认仓库中没有旧品牌。
+  3. `make offline-seed-check`：校验离线种子与后端种子一致；
+  4. `make test`：隔离数据库跑完整 HTTP 自测，并用 `check_test_report.py` 检查 `FAIL`、崩溃标志和用例数；
+  5. `make launcher-check`：验证正常启动保留数据、只有显式 `--reset` 才重建；
+  6. `make frontend-smoke`：静态检查 + `/app`、同源 `offline-seed.js`、`assets/` 图片、`/bootstrap` 与离线种子 id 集合一致；
+  7. `make brand-check`：确认仓库中没有旧品牌。
 - **Windows 任务**：Windows Server，`server\run.bat --help`、`--setup-only`，以及
   `--prepare-only` / `--reset --prepare-only` 的保留与重建语义。
 
@@ -167,6 +169,11 @@ CI 配置在 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，复用仓�
 ├── api.md                     # API v2 契约（响应包、错误码、状态机、bootstrap）
 ├── index.html                 # 单文件前端
 ├── offline-seed.js            # window.CC_OFFLINE_SEED，由后端种子生成
+├── assets/                    # 商品图、头像与加载脚本
+│   ├── images.js              # window.IMG → assets/img/i1…i33
+│   ├── avatars.js             # window.AVATAR / AVATAR_FULL
+│   ├── img/                   # 33 张商品图（含来源清单 SOURCES.md）
+│   └── avatar/                # 主账号头像
 ├── Makefile                   # 本地与 CI 统一入口：seed-check / test / smoke / brand-check
 ├── .github/
 │   ├── workflows/ci.yml       # GitHub Actions：Python 矩阵 + Windows 启动器
@@ -177,7 +184,8 @@ CI 配置在 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，复用仓�
     ├── schema.sql             # 7 表、索引、视图、触发器
     ├── seed.py                # 种子数据 + 一致性检查
     ├── export_offline_seed.py # 生成/校验 offline-seed.js
-    ├── test_api.py            # HTTP 自测（临时库 + 空闲端口）
+    ├── test_api.py            # HTTP 自测入口（临时库 + 空闲端口）
+    ├── api_tests/             # 按域拆分的测试模块与共享 testkit
     ├── artifacts/             # 测试报告（运行后生成）
     ├── run.sh                 # macOS/Linux 一键启动
     ├── run.bat                # Windows 一键启动
@@ -199,14 +207,14 @@ CI 配置在 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，复用仓�
 | --- | --- |
 | [`api.md`](api.md) | API v2 真实契约：数据模型、28 个路由、错误码、状态机、搜索、bootstrap、offline-seed |
 | [`server/README.md`](server/README.md) | 后端启动、账号、接口、数据库设计、前端接入、自测、常见问题 |
-| [`CHANGELOG.md`](CHANGELOG.md) | 产品 0.0.2 与 API v2 的变更记录 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 产品 0.0.3 / 0.0.2 与 API v2 的变更记录 |
 | `http://127.0.0.1:8000/docs` | 由代码生成的 Swagger，可在线调试 |
 
 ## 已知演示边界
 
 - 密码不校验，token 使用固定演示密钥；不是生产级认证。
 - 单机 SQLite，无迁移框架、多实例和容量规划。
-- 图片是内建图片标识（`i1`～`i21` 等），没有上传与对象存储。
+- 图片是 `assets/` 下的内建图片标识（`i1`～`i33`），没有上传与对象存储。
 - 没有支付、担保交易、物流、退款。
 - 没有 WebSocket / 轮询，双窗口验收需要手动刷新。
 - `/bootstrap` 返回全量用户、挂单、评论和评价，没有隐私脱敏，只适合演示规模。

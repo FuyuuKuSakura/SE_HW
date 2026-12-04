@@ -1,6 +1,6 @@
 # 传传 · 校园二手流转平台 —— 后端
 
-FastAPI + SQLite 实现，对应 [`api.md`](../api.md) 的 API v2 契约。前端仍是根目录的单文件 `index.html`，但数据已经不再只存在浏览器里：在线模式读写真实后端，离线模式使用 `offline-seed.js` 和 `localStorage`，两种模式在界面上明确区分。
+FastAPI + SQLite 实现，对应 [`api.md`](../api.md) 的 API v2 契约。前端仍是根目录的单文件 `index.html`（图片在 `assets/`），但数据已经不再只存在浏览器里：在线模式读写真实后端，离线模式使用 `offline-seed.js` 和 `localStorage`，两种模式在界面上明确区分。
 
 - `/api/v1` 共 **28 个路由**，其中 **10 个业务写接口**；
 - 统一响应包 `{"code", "message", "data"}`，统一错误码与状态机；
@@ -69,9 +69,10 @@ Windows 也可以双击 `run.bat`。macOS / Linux 可以用 `bash run.sh`。两�
 浏览器
 ├── index.html            单文件前端：Hash 路由 + 原生 JS
 ├── offline-seed.js       window.CC_OFFLINE_SEED（bootstrap data 快照）
+├── assets/               商品图与头像（images.js / avatars.js + img/ + avatar/）
 │
 ├── 在线模式 ── fetch /api/v1 ──▶ FastAPI（main.py）
-│                                  ├── routers/   7 个路由模块
+│                                  ├── routers/   6 个路由模块
 │                                  ├── serializers.py / responses.py
 │                                  ├── security.py  HMAC token
 │                                  ├── search.py    近似搜索
@@ -258,7 +259,7 @@ python test_api.py
 - 取消订单与放货；
 - 卖家主页、已售、评价标签、工作台统计；
 - `/categories`、`/products/{id}`、`/bootstrap`、统一错误包；
-- `/app` 与 `/offline-seed.js` 同源托管。
+- `/app`、`/offline-seed.js` 与 `/assets/` 图片资源同源托管。
 
 测试数据库是临时 SQLite，进程结束即删除，**不会读写演示库 `server/zzj.db`**。控制台输出完整结果，报告写入：
 
@@ -286,7 +287,7 @@ server/artifacts/api_test_report.txt
 
 - 密码不校验，token 使用固定演示密钥，不是生产级认证；
 - 单机 SQLite，无迁移框架、无多实例部署；
-- 图片是内建图片标识，没有上传与对象存储；
+- 图片是 `assets/` 下的内建标识（`i1`～`i33`），没有上传与对象存储；
 - 没有支付、担保、物流、退款；
 - 没有 WebSocket / 轮询，双窗口演示需要手动刷新；
 - `/bootstrap` 返回全量用户、挂单、评论和评价，未做隐私脱敏，只适合演示规模；

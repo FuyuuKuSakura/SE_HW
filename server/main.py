@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.db import BASE_DIR, init_schema, is_empty
 from app.errors import register_error_handlers
@@ -70,6 +71,12 @@ app.add_middleware(
 )
 
 register_error_handlers(app)
+
+# 图片等静态资源。同时挂 /assets 和 /app/assets，兼容 /app 与 /app/ 两种相对路径。
+ASSETS_DIR = os.path.join(REPO_DIR, "assets")
+if os.path.isdir(ASSETS_DIR):
+    app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
+    app.mount("/app/assets", StaticFiles(directory=ASSETS_DIR), name="app-assets")
 
 API = "/api/v1"
 app.include_router(auth_routes.router, prefix=f"{API}/auth")

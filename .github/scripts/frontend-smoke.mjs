@@ -78,6 +78,16 @@ function checkIndexHtml() {
   );
   assert(tag, 'index.html 未通过 <script src="...offline-seed.js"> 引入离线种子');
   assert(html.includes('CC_OFFLINE_SEED'), 'index.html 未使用 window.CC_OFFLINE_SEED');
+  assert(html.includes('assets/images.js'), 'index.html 未引入外部商品图片脚本');
+  assert(html.includes('assets/avatars.js'), 'index.html 未引入外部头像脚本');
+
+  for (const [asset, marker] of [['assets/images.js', 'window.IMG'], ['assets/avatars.js', 'window.AVATAR']]) {
+    const assetPath = resolve(REPO_ROOT, asset);
+    assert(existsSync(assetPath), `缺少静态资源 ${asset}`);
+    assert(readFileSync(assetPath, 'utf8').includes(marker), `${asset} 未定义 ${marker}`);
+  }
+  assert(existsSync(resolve(REPO_ROOT, 'assets/img/i1.jpg')), '缺少 assets/img/i1.jpg');
+  assert(existsSync(resolve(REPO_ROOT, 'assets/avatar/naiwa.png')), '缺少 assets/avatar/naiwa.png');
 
   let blocks = 0;
   const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
@@ -253,6 +263,32 @@ async function checkApi(indexInfo, localSeed) {
   assert(servedHtml.includes('CC_OFFLINE_SEED'), '/app 返回的 index.html 未使用 CC_OFFLINE_SEED');
   assert(!servedHtml.includes(LEGACY_BRAND), '/app 返回的 index.html 仍含旧品牌');
   ok('/app 同源返回前端页面');
+
+  const imageScriptUrl = new URL('assets/images.js', appUrl);
+  const { response: imageScriptResponse, text: imageScriptCode } = await fetchText(imageScriptUrl.href);
+  assert(
+    /javascript|ecmascript/i.test(imageScriptResponse.headers.get('content-type') || ''),
+    `assets/images.js content-type 不是 JS：${imageScriptResponse.headers.get('content-type')}`,
+  );
+  assert(imageScriptCode.includes('window.IMG'), 'assets/images.js 未定义 window.IMG');
+
+  const avatarScriptUrl = new URL('assets/avatars.js', appUrl);
+  const { text: avatarScriptCode } = await fetchText(avatarScriptUrl.href);
+  assert(avatarScriptCode.includes('window.AVATAR'), 'assets/avatars.js 未定义 window.AVATAR');
+
+  const imageUrl = new URL('assets/img/i1.jpg', appUrl);
+  const imageResponse = await fetch(imageUrl.href, { signal: AbortSignal.timeout(10000) });
+  assert(imageResponse.ok, `GET ${imageUrl.pathname} 返回 HTTP ${imageResponse.status}`);
+  assert(
+    (imageResponse.headers.get('content-type') || '').startsWith('image/'),
+    `图片 content-type 异常：${imageResponse.headers.get('content-type')}`,
+  );
+
+  const aliasUrl = new URL('/app/assets/images.js', `${API_BASE}/`);
+  const { text: aliasCode } = await fetchText(aliasUrl.href);
+  assert(aliasCode.includes('window.IMG'), '/app/assets 别名未返回图片脚本');
+
+  ok('/app 与 /app/assets 外部资源可用');
 
   const scriptUrl = new URL(indexInfo.scriptSrc, appUrl);
   assert(

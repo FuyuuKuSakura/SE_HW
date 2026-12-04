@@ -144,11 +144,21 @@ def list_orders(
 
     with get_db() as conn:
         rows = conn.execute(sql, params).fetchall()
+        review_ids = [row["review_id"] for row in rows if row["review_id"]]
+        tag_map: dict[str, list[str]] = {}
+        if review_ids:
+            marks = ",".join("?" * len(review_ids))
+            for tag in conn.execute(
+                f"SELECT review_id, tag FROM review_tags WHERE review_id IN ({marks}) ORDER BY tag",
+                review_ids,
+            ).fetchall():
+                tag_map.setdefault(tag["review_id"], []).append(tag["tag"])
+
         out = []
         for row in rows:
             data = order_out(row)
             if data["review"]:
-                data["review"]["tags"] = _tags_of(conn, row["review_id"])
+                data["review"]["tags"] = tag_map.get(row["review_id"], [])
             out.append(data)
     return ok(out)
 
