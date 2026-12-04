@@ -78,7 +78,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "图书",
       "condition": "8成新",
-      "img": "i17",
+      "img": "i18",
       "desc": "有笔记和划线，不影响阅读，重点都标出来了。",
       "location": "北苑 1 栋",
       "status": "reserved",
@@ -96,7 +96,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "95新",
-      "img": "i4",
+      "img": "i17",
       "desc": "今年三月买的，耳机盒有轻微划痕，降噪和通透都正常。",
       "location": "北苑 1 栋",
       "status": "reserved",
@@ -114,7 +114,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "9成新",
-      "img": "i7",
+      "img": "i19",
       "desc": "毕业出，IPS 屏无坏点，带原装支架和 HDMI 线。",
       "location": "东苑 5 栋",
       "status": "reserved",
@@ -150,7 +150,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "99新",
-      "img": "i4",
+      "img": "i17",
       "desc": "生日礼物重复了，全新未拆封，可当场验真。",
       "location": "北苑 4 栋",
       "status": "on_sale",
@@ -168,7 +168,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "运动",
       "condition": "9成新",
-      "img": "i21",
+      "img": "i5",
       "desc": "骑了半年，刚保养过，送车锁和水壶架。",
       "location": "北苑 1 栋",
       "status": "sold",
@@ -204,7 +204,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "图书",
       "condition": "9成新",
-      "img": "i17",
+      "img": "i18",
       "desc": "只翻过前两章，很干净，无笔记。",
       "location": "西苑 7 栋",
       "status": "on_sale",
@@ -258,7 +258,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "95新",
-      "img": "i6",
+      "img": "i23",
       "desc": "读写 1000MB/s，剪视频用的，成色很好。",
       "location": "北苑 1 栋",
       "status": "sold",
@@ -270,13 +270,13 @@ window.CC_OFFLINE_SEED = {
       "productId": "p_minifridge",
       "sellerId": "u5",
       "sellerName": "苏可",
-      "title": "迷你冰箱 50L 香槟金",
+      "title": "迷你冰箱 50L 白色",
       "price": 219,
       "originalPrice": 599,
       "mode": "sale",
       "category": "家电",
       "condition": "8成新",
-      "img": "i10",
+      "img": "i25",
       "desc": "宿舍用小冰箱，制冷正常，门封条有点老化但不漏冷。",
       "location": "西苑 7 栋",
       "status": "on_sale",
@@ -330,7 +330,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "运动",
       "condition": "9成新",
-      "img": "i21",
+      "img": "i31",
       "desc": "包胶无破损，宿舍健身够用，可拆成 5/10/15kg。",
       "location": "南苑 2 栋",
       "status": "sold",
@@ -348,7 +348,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "运动",
       "condition": "8成新",
-      "img": "i21",
+      "img": "i5",
       "desc": "刹车和变速都正常，轮胎是今年新换的。",
       "location": "西苑 7 栋",
       "status": "on_sale",
@@ -366,7 +366,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "donate",
       "category": "图书",
       "condition": "8成新",
-      "img": "i19",
+      "img": "i18",
       "desc": "肖四肖八都在，希望帮到考研的同学。",
       "location": "南苑 3 栋",
       "status": "on_sale",
@@ -384,7 +384,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "99新",
-      "img": "i3",
+      "img": "i7",
       "desc": "几乎全新，买来只用了两个月，箱说全。",
       "location": "东苑 5 栋",
       "status": "on_sale",
@@ -402,7 +402,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "图书",
       "condition": "9成新",
-      "img": "i17",
+      "img": "i18",
       "desc": "附赠自己整理的公式手写稿。",
       "location": "东苑 5 栋",
       "status": "on_sale",
@@ -414,14 +414,14 @@ window.CC_OFFLINE_SEED = {
       "productId": "p_shoes",
       "sellerId": "u2",
       "sellerName": "陈默",
-      "title": "跑鞋 42 码 灰蓝",
+      "title": "跑鞋 42 码 红色",
       "price": 129,
       "originalPrice": 499,
       "mode": "sale",
       "category": "服饰",
       "condition": "8成新",
-      "img": "i21",
-      "desc": "跑了大概 200 公里，鞋底磨损正常，鞋垫换过新的。",
+      "img": "i13",
+      "desc": "红色鞋面，跑了大概 200 公里，鞋底磨损正常，鞋垫换过新的。",
       "location": "北苑 1 栋",
       "status": "sold",
       "createdAt": "2026-10-22T00:48:00+08:00",
@@ -438,7 +438,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "95新",
-      "img": "i2",
+      "img": "i32",
       "desc": "看书神器，屏幕无亮点，送原装保护壳。",
       "location": "北苑 1 栋",
       "status": "on_sale",
@@ -456,7 +456,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "家具",
       "condition": "9成新",
-      "img": "i15",
+      "img": "i29",
       "desc": "放书放杂物都行，可拆装。",
       "location": "南苑 2 栋",
       "status": "on_sale",
@@ -474,7 +474,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "家电",
       "condition": "9成新",
-      "img": "i11",
+      "img": "i21",
       "desc": "USB 供电，三种色温，复习用很舒服。",
       "location": "东苑 5 栋",
       "status": "on_sale",
@@ -492,7 +492,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "运动",
       "condition": "95新",
-      "img": "i21",
+      "img": "i5",
       "desc": "今年买的，骑得少，几乎全新。",
       "location": "北苑 4 栋",
       "status": "on_sale",
@@ -510,7 +510,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "95新",
-      "img": "i3",
+      "img": "i7",
       "desc": "2021 款，电池循环 120 次，健康 91%，写论文完全够用。",
       "location": "南苑 3 栋",
       "status": "sold",
@@ -522,14 +522,14 @@ window.CC_OFFLINE_SEED = {
       "productId": "p_donate_clothes",
       "sellerId": "u4",
       "sellerName": "林一舟",
-      "title": "卫衣 三件 均码",
+      "title": "休闲夹克 均码",
       "price": 0,
       "originalPrice": 0,
       "mode": "donate",
       "category": "服饰",
       "condition": "7成新",
-      "img": "i20",
-      "desc": "洗过几次，还能穿，免费送，自提。",
+      "img": "i14",
+      "desc": "黑色，洗过几次，还能穿，免费送，自提。",
       "location": "南苑 2 栋",
       "status": "on_sale",
       "createdAt": "2026-10-20T20:00:00+08:00",
@@ -546,7 +546,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "家具",
       "condition": "95新",
-      "img": "i13",
+      "img": "i4",
       "desc": "几乎没用过，一直放阳台，套子可拆洗。",
       "location": "东苑 5 栋",
       "status": "on_sale",
@@ -564,7 +564,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "95新",
-      "img": "i8",
+      "img": "i33",
       "desc": "三设备切换，键帽无磨损，送电池。",
       "location": "南苑 2 栋",
       "status": "on_sale",
@@ -582,7 +582,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "家具",
       "condition": "9成新",
-      "img": "i13",
+      "img": "i4",
       "desc": "坐感软，搬家出，需要自提，可以帮忙搬下楼。",
       "location": "南苑 3 栋",
       "status": "sold",
@@ -600,7 +600,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "家电",
       "condition": "9成新",
-      "img": "i10",
+      "img": "i26",
       "desc": "用了一年，冷藏冷冻都好使，毕业出。",
       "location": "南苑 3 栋",
       "status": "sold",
@@ -618,7 +618,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "家具",
       "condition": "8成新",
-      "img": "i14",
+      "img": "i11",
       "desc": "桌面有轻微划痕，结构很稳，可拆装搬走。",
       "location": "西苑 7 栋",
       "status": "on_sale",
@@ -636,7 +636,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "9成新",
-      "img": "i2",
+      "img": "i32",
       "desc": "用了两年，功能正常，电池续航还行。",
       "location": "西苑 7 栋",
       "status": "on_sale",
@@ -654,7 +654,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "家电",
       "condition": "95新",
-      "img": "i11",
+      "img": "i21",
       "desc": "买重了，只开过几次，和新的一样。",
       "location": "南苑 3 栋",
       "status": "on_sale",
@@ -666,14 +666,14 @@ window.CC_OFFLINE_SEED = {
       "productId": "p_coat",
       "sellerId": "u5",
       "sellerName": "苏可",
-      "title": "秋冬呢子外套 M 码",
+      "title": "真皮机车夹克 M 码",
       "price": 89,
       "originalPrice": 399,
       "mode": "sale",
       "category": "服饰",
       "condition": "9成新",
-      "img": "i20",
-      "desc": "穿过两三次，无起球，颜色是燕麦色。",
+      "img": "i14",
+      "desc": "黑色，穿过两三次，皮质柔软无破损。",
       "location": "西苑 7 栋",
       "status": "on_sale",
       "createdAt": "2026-10-17T08:00:00+08:00",
@@ -690,7 +690,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "9成新",
-      "img": "i5",
+      "img": "i22",
       "desc": "考完研用不上了，功能完好，带说明书。",
       "location": "东苑 5 栋",
       "status": "on_sale",
@@ -708,7 +708,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "服饰",
       "condition": "95新",
-      "img": "i19",
+      "img": "i30",
       "desc": "背过几次，隔层很能装，防水面料。",
       "location": "南苑 3 栋",
       "status": "on_sale",
@@ -726,7 +726,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "9成新",
-      "img": "i8",
+      "img": "i11",
       "desc": "手感很好，滚轮顺滑。暂时下架了，想买可以私信我重新上架。",
       "location": "西苑 7 栋",
       "status": "off_shelf",
@@ -744,7 +744,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "数码",
       "condition": "9成新",
-      "img": "i9",
+      "img": "i24",
       "desc": "支持 22.5W 快充，出门带着方便。",
       "location": "北苑 4 栋",
       "status": "on_sale",
@@ -762,7 +762,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "家电",
       "condition": "9成新",
-      "img": "i12",
+      "img": "i27",
       "desc": "烧水快，自动断电，宿舍必备。",
       "location": "南苑 2 栋",
       "status": "on_sale",
@@ -780,7 +780,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "donate",
       "category": "家电",
       "condition": "95新",
-      "img": "i12",
+      "img": "i28",
       "desc": "搬宿舍带不走，送给需要的同学，自提。",
       "location": "南苑 3 栋",
       "status": "sold",
@@ -798,7 +798,7 @@ window.CC_OFFLINE_SEED = {
       "mode": "sale",
       "category": "家具",
       "condition": "9成新",
-      "img": "i16",
+      "img": "i4",
       "desc": "宿舍多余，两个一起出，很结实。",
       "location": "北苑 4 栋",
       "status": "on_sale",
@@ -830,7 +830,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i28",
         "title": "高等数学 同济第七版 上册",
-        "img": "i17",
+        "img": "i18",
         "price": 12,
         "condition": "8成新"
       },
@@ -904,7 +904,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i9",
         "title": "AirPods Pro 2 USB-C",
-        "img": "i4",
+        "img": "i17",
         "price": 999,
         "condition": "95新"
       },
@@ -941,7 +941,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i13",
         "title": "戴尔 U2419H 显示器 24 寸",
-        "img": "i7",
+        "img": "i19",
         "price": 599,
         "condition": "9成新"
       },
@@ -978,7 +978,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i38",
         "title": "公路自行车 700C 铝合金",
-        "img": "i21",
+        "img": "i5",
         "price": 1299,
         "condition": "9成新"
       },
@@ -1023,7 +1023,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i12",
         "title": "三星 T7 移动固态 1TB",
-        "img": "i6",
+        "img": "i23",
         "price": 399,
         "condition": "95新"
       },
@@ -1069,7 +1069,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i23",
         "title": "布艺单人休闲椅",
-        "img": "i13",
+        "img": "i4",
         "price": 399,
         "condition": "9成新"
       },
@@ -1115,7 +1115,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i26",
         "title": "三层置物架 白色",
-        "img": "i15",
+        "img": "i29",
         "price": 60,
         "condition": "9成新"
       },
@@ -1152,7 +1152,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i5",
         "title": "MacBook Air M1 8+256",
-        "img": "i3",
+        "img": "i7",
         "price": 4299,
         "condition": "95新"
       },
@@ -1198,7 +1198,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i18",
         "title": "迷你冰箱 50L 白色",
-        "img": "i10",
+        "img": "i26",
         "price": 260,
         "condition": "9成新"
       },
@@ -1243,7 +1243,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i22",
         "title": "小米吹风机 H300",
-        "img": "i12",
+        "img": "i28",
         "price": 0,
         "condition": "95新"
       },
@@ -1511,7 +1511,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i38",
         "title": "公路自行车 700C 铝合金",
-        "img": "i21"
+        "img": "i5"
       }
     },
     {
@@ -1532,7 +1532,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i12",
         "title": "三星 T7 移动固态 1TB",
-        "img": "i6"
+        "img": "i23"
       }
     },
     {
@@ -1552,7 +1552,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i41",
         "title": "可调哑铃 一对 20kg",
-        "img": "i21"
+        "img": "i31"
       }
     },
     {
@@ -1572,8 +1572,8 @@ window.CC_OFFLINE_SEED = {
       },
       "item": {
         "id": "i36",
-        "title": "跑鞋 42 码 灰蓝",
-        "img": "i21"
+        "title": "跑鞋 42 码 红色",
+        "img": "i13"
       }
     },
     {
@@ -1594,7 +1594,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i23",
         "title": "布艺单人休闲椅",
-        "img": "i13"
+        "img": "i4"
       }
     },
     {
@@ -1615,7 +1615,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i5",
         "title": "MacBook Air M1 8+256",
-        "img": "i3"
+        "img": "i7"
       }
     },
     {
@@ -1635,7 +1635,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i18",
         "title": "迷你冰箱 50L 白色",
-        "img": "i10"
+        "img": "i26"
       }
     },
     {
@@ -1656,7 +1656,7 @@ window.CC_OFFLINE_SEED = {
       "item": {
         "id": "i22",
         "title": "小米吹风机 H300",
-        "img": "i12"
+        "img": "i28"
       }
     }
   ],

@@ -52,13 +52,19 @@ def list_comments(
             (item_id, page_size, (page - 1) * page_size),
         ).fetchall()
 
+        replies_by_parent: dict[str, list[dict]] = {}
+        if roots:
+            marks = ",".join("?" * len(roots))
+            for reply in conn.execute(
+                SELECT + f" WHERE c.parent_id IN ({marks}) ORDER BY c.created_at ASC",
+                [r["id"] for r in roots],
+            ).fetchall():
+                replies_by_parent.setdefault(reply["parent_id"], []).append(comment_out(reply))
+
         out = []
         for r in roots:
             node = comment_out(r)
-            replies = conn.execute(
-                SELECT + " WHERE c.parent_id = ? ORDER BY c.created_at ASC", (r["id"],)
-            ).fetchall()
-            node["replies"] = [comment_out(x) for x in replies]
+            node["replies"] = replies_by_parent.get(r["id"], [])
             out.append(node)
 
     return ok({"list": out, "page": page, "pageSize": page_size,

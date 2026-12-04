@@ -1,6 +1,6 @@
 # 传传 · 校园二手流转平台 API 契约
 
-- 产品版本：0.0.2
+- 产品版本：0.0.3
 - API 版本：v2（服务端 `2.0.0`，前缀 `/api/v1`）
 - 更新日期：2026-11-23
 - 实现：FastAPI + SQLite（`server/`）
@@ -230,7 +230,7 @@ window.CC_OFFLINE_SEED = {
 | `originalPrice` | int/null | 原价，可为空 |
 | `mode` | enum | `sale` / `donate` |
 | `category` / `condition` | enum | 见第 4 节 |
-| `img` | string/null | 图片标识，不是上传文件 |
+| `img` | string/null | 内置图片标识（`i1`～`i33`），不是上传文件 |
 | `desc` | string/null | 描述，最大 500 字 |
 | `location` | string/null | 交易地点 |
 | `status` | enum | `on_sale` / `reserved` / `sold` / `off_shelf` |
@@ -303,7 +303,7 @@ window.CC_OFFLINE_SEED = {
   "item": {
     "id": "i28",
     "title": "高等数学 同济第七版 上册",
-    "img": "i17",
+    "img": "i18",
     "price": 12,
     "condition": "8成新"
   },
@@ -367,7 +367,7 @@ window.CC_OFFLINE_SEED = {
   "text": "椅子很稳，卖家还帮忙搬下楼，感谢！",
   "createdAt": "2026-10-22T12:48:00+08:00",
   "buyer": { "id": "u3", "name": "周雨", "avatar": "avatar_u3.png" },
-  "item": { "id": "i23", "title": "布艺单人休闲椅", "img": "i13" }
+  "item": { "id": "i23", "title": "布艺单人休闲椅", "img": "i4" }
 }
 ```
 
@@ -633,7 +633,7 @@ window.CC_OFFLINE_SEED = {
 | `productId` | 否 | 传入时必须已存在，否则 `40002`；不传则自动生成 `p_` + 12 位十六进制 |
 | `category` | 是 | 分类枚举 |
 | `condition` | 是 | 成色枚举 |
-| `img` | 否 | 图片标识或 URL |
+| `img` | 否 | 内置图片标识（`i1`～`i33`），前端按 `assets/images.js` 解析 |
 | `desc` | 否 | 最大 500 字 |
 | `location` | 否 | 文本 |
 
@@ -913,7 +913,7 @@ window.CC_OFFLINE_SEED = {
       "orderId": "ZZ20261016005",
       "itemId": "i23",
       "itemTitle": "布艺单人休闲椅",
-      "itemImg": "i13",
+      "itemImg": "i4",
       "mode": "sale",
       "price": 399,
       "completedAt": "2026-10-22T05:36:00+08:00",
@@ -1090,6 +1090,8 @@ pending ──卖家确认──▶ trading ──完成交易──▶ complete
 | GET | `/app` | 返回仓库根目录 `index.html` |
 | GET | `/offline-seed.js` | 同源返回仓库根目录 `offline-seed.js`（`Cache-Control: no-cache`） |
 | GET | `/app/offline-seed.js` | 同上，兼容 `/app/` 形式的相对路径 |
+| GET | `/assets/*` | 商品图、头像和 `images.js` / `avatars.js` |
+| GET | `/app/assets/*` | 同上，兼容 `/app/` 形式的相对路径 |
 | GET | `/docs` | Swagger UI |
 | GET | `/openapi.json` | OpenAPI 描述 |
 
