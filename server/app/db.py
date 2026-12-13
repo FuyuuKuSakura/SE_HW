@@ -53,6 +53,9 @@ def _migrate_columns(conn: sqlite3.Connection) -> None:
     cols = _columns(conn, "items")
     if "updated_at" not in cols:
         conn.execute("ALTER TABLE items ADD COLUMN updated_at TEXT")
+    # 商品图片改为真实上传：老库补 image_url，老数据继续用内置图库的 img 键
+    if "image_url" not in cols:
+        conn.execute("ALTER TABLE items ADD COLUMN image_url TEXT")
     conn.execute("UPDATE items SET updated_at = created_at WHERE updated_at IS NULL")
 
 

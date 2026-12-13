@@ -478,7 +478,7 @@ window.CC_OFFLINE_SEED = {
 
 ## 5. 接口清单
 
-共 28 个 `/api/v1` 路由，其中 10 个会写业务数据。`/auth/accounts` 与 `/bootstrap` 是前端联调扩展，其余为业务契约。
+共 29 个 `/api/v1` 路由，其中 11 个会写业务数据（含图片上传）。`/auth/accounts` 与 `/bootstrap` 是前端联调扩展，其余为业务契约。
 
 ### 5.1 认证
 
@@ -987,6 +987,39 @@ window.CC_OFFLINE_SEED = {
 #### GET /bootstrap
 
 需要登录。返回 1.3 节描述的全量快照。前端每次登录和每次写操作成功后都应重新拉取，避免内存状态与数据库分叉。
+
+### 5.7 图片上传
+
+#### POST /uploads
+
+需要登录。`multipart/form-data`，字段名 `file`。
+
+- 只接受 jpeg / png / webp，靠文件头魔数判断，不看 `Content-Type`；
+- 单文件上限 5 MB，超出返回 `41300`；
+- 文件名由服务端生成（uuid），不使用客户端文件名；
+- 落盘到 `server/uploads/`，通过 `/uploads/<name>` 静态访问（`/app/uploads/<name>` 为别名）。
+
+响应 `data`：
+
+```json
+{ "url": "/uploads/9f2c1a7b3d4e5f60.jpg", "size": 41262, "ext": "jpg" }
+```
+
+拿到 `url` 后在发布挂单时带上 `imageUrl`：
+
+```json
+{
+  "title": "扫地机器人 T10 白色",
+  "price": 450,
+  "category": "数码",
+  "condition": "95新",
+  "mode": "sale",
+  "imageUrl": "/uploads/9f2c1a7b3d4e5f60.jpg",
+  "desc": "去年买的，用了半年，配件齐全。"
+}
+```
+
+`imageUrl` 只接受 `/uploads/` 前缀，防止把任意 URL 写进库；挂单响应里 `imageUrl` 优先于内置图库的 `img` 键。
 
 ---
 

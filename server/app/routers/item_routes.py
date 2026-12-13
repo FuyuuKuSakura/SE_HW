@@ -255,11 +255,12 @@ def create_item(body: ItemCreate, uid: str = Depends(current_uid)):
                 try:
                     conn.execute(
                         """INSERT INTO items(id, product_id, seller_id, title, price, original_price, mode,
-                                             category, condition, img, description, location, status,
-                                             created_at, updated_at)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'on_sale',?,?)""",
+                                             category, condition, img, image_url, description, location,
+                                             status, created_at, updated_at)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'on_sale',?,?)""",
                         (candidate, pid, uid, body.title, price, body.original_price, body.mode,
-                         body.category, body.condition, body.img, body.desc, body.location, now, now),
+                         body.category, body.condition, body.img, body.image_url, body.desc,
+                         body.location, now, now),
                     )
                     conn.execute("RELEASE item_insert")
                     item_id = candidate

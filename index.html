@@ -551,7 +551,7 @@ function pickLoginAccount(account){
 
 let DB = emptyDB();
 let state = {
-  role:'buyer', q:'', category:'全部', sort:'new', orderTab:'all',
+  role:'buyer', q:'', category:'全部', sort:'new', orderTab:'all', publishUpload:null,
   modeFilter:'all', matchMode:'fuzzy', publishImg:'i7', publishMode:'sale',
   publishGroup:null, profileTab:'items', profileId:null, replyTo:null, modal:null,
   loginAccount:'me', booting:true, offlineReason:''
@@ -594,9 +594,17 @@ function orderItem(o){
 function orderItemTitle(o){
   return orderItem(o).title;
 }
+/* 商品图：优先用卖家上传的 imageUrl，退回内置图库的 img 键 */
+function imgOf(item){
+  if(!item) return '';
+  if(item.imageUrl) return item.imageUrl;
+  return IMG[item.img] || '';
+}
 function orderItemImage(o){
   const snapshot = o.item || {};
   const live = getItem(o.itemId);
+  if(live && live.imageUrl) return live.imageUrl;
+  if(snapshot.imageUrl) return snapshot.imageUrl;
   const key = snapshot.img || (live ? live.img : (o.itemImg || ''));
   return IMG[key] || '';
 }
@@ -1189,7 +1197,7 @@ function groupCard(g){
   const donate = (item.mode||'sale')==='donate';
   return `<article onclick="location.hash='#/item/${item.id}'" class="group bg-white rounded-2xl overflow-hidden border border-black/[0.05] cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(0,0,0,0.08)]">
     <div class="relative aspect-[4/3] overflow-hidden bg-[#EFEFF2]">
-      <img src="${IMG[item.img]||''}" alt="${esc(item.title)}" loading="lazy" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.035]" />
+      <img src="${imgOf(item)}" alt="${esc(item.title)}" loading="lazy" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.035]" />
       <span class="absolute left-3 top-3 px-2 py-0.5 rounded-md bg-white/90 backdrop-blur-sm text-[11px] font-semibold text-black/65">${esc(item.condition)}</span>
       ${g.sellerCount>1?`<span class="absolute right-3 top-3 px-2 py-0.5 rounded-md bg-black/45 text-white text-[10.5px] font-semibold">${g.sellerCount} 位卖家</span>`:''}
       ${state.q.trim() && g.matchType==='fuzzy'?`<span class="absolute left-3 bottom-3 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold">近似匹配</span>`:''}
@@ -1369,7 +1377,7 @@ function renderSellerHome(){
             ${items.map(item=>`<tr class="border-b border-black/[0.04] last:border-0 hover:bg-black/[0.012]">
               <td class="px-6 py-3">
                 <a href="#/item/${item.id}" class="flex items-center gap-3 min-w-0 group">
-                  <img src="${IMG[item.img]||''}" alt="" class="w-12 h-12 rounded-lg object-cover bg-[#EFEFF2] shrink-0" />
+                  <img src="${imgOf(item)}" alt="" class="w-12 h-12 rounded-lg object-cover bg-[#EFEFF2] shrink-0" />
                   <span class="text-[13px] font-medium truncate max-w-[360px] group-hover:text-brand transition-colors">${esc(item.title)}</span>
                   ${item.mode==='donate'?'<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 text-[9.5px] font-bold shrink-0">捐赠</span>':''}
                 </a>
@@ -1425,7 +1433,7 @@ function renderItem(id){
       <div class="grid grid-cols-[1.15fr_0.85fr] gap-7 items-start">
         <div>
           <div class="bg-white rounded-2xl border border-black/[0.05] overflow-hidden">
-            <img src="${IMG[item.img]||''}" alt="${esc(item.title)}" class="w-full aspect-[4/3] object-cover" />
+            <img src="${imgOf(item)}" alt="${esc(item.title)}" class="w-full aspect-[4/3] object-cover" />
           </div>
 
           <section class="bg-white rounded-2xl border border-black/[0.05] p-6 mt-5">
@@ -1833,7 +1841,7 @@ function openCheckout(itemId){
     </div>
     <div class="p-6">
       <div class="flex items-center gap-4 rounded-2xl bg-[#F7F7F8] p-4">
-        <img src="${IMG[item.img]||''}" alt="" class="w-20 h-16 rounded-xl object-cover bg-[#EFEFF2]" />
+        <img src="${imgOf(item)}" alt="" class="w-20 h-16 rounded-xl object-cover bg-[#EFEFF2]" />
         <div class="min-w-0 flex-1">
           <div class="text-[13.5px] font-semibold truncate">${esc(item.title)} ${donate?'<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 text-[9.5px] font-bold align-middle">捐赠</span>':''}</div>
           <div class="text-[11px] text-black/35 mt-1">${item.condition} · ${item.category}</div>
@@ -2302,7 +2310,11 @@ function renderPublish(editId){
   const groupSeed = (!editing && state.publishGroup)
     ? DB.items.find(i=>i.productId===state.publishGroup && (i.mode||'sale')===mode)
     : null;
-  if(editing){ state.publishImg = editing.img; state.publishMode = mode; }
+  if(editing){
+    state.publishImg = editing.img;
+    state.publishMode = mode;
+    state.publishUpload = editing.imageUrl ? {url: editing.imageUrl, name: '当前封面', size: 0} : null;
+  }
   else { if(!state.publishImg) state.publishImg = 'i7'; state.publishMode = mode; }
   const title = editing ? editing.title : (groupSeed ? groupSeed.title : '');
   const price = editing ? editing.price : '';
@@ -2415,8 +2427,10 @@ function renderPublish(editId){
 
             <div>
               <label class="text-[12.5px] font-semibold block mb-2">封面图片</label>
-              <div id="img-picker" class="grid grid-cols-5 gap-2.5">${pickerHTML()}</div>
-              <div class="text-[10.5px] text-black/25 mt-2">从图库选择一张最接近的图片作为封面</div>
+              <div id="upload-slot">${uploadSlotHTML()}</div>
+              <input id="p-file" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="onPickFile(this)" />
+              <div class="text-[10.5px] text-black/25 mt-2">支持 jpg / png / webp，单张 5 MB 以内；也可以从下面图库挑一张</div>
+              <div id="img-picker" class="grid grid-cols-5 gap-2.5 mt-3">${pickerHTML()}</div>
             </div>
           </div>
 
@@ -2439,15 +2453,114 @@ function pickerHTML(){
   const keys = ['i7','i8','i19','i20','i2','i3','i14','i15','i16','i21'];
   return keys.map(k=>`<button type="button" onclick="pickImage('${k}')" class="relative aspect-[4/3] rounded-xl overflow-hidden border-2 ${state.publishImg===k?'border-brand':'border-transparent'} bg-[#EFEFF2]">
     <img src="${IMG[k]||''}" alt="" class="w-full h-full object-cover" />
-    ${state.publishImg===k?`<span class="absolute right-1.5 top-1.5 w-5 h-5 rounded-full bg-brand text-white flex items-center justify-center">${icon('check','w-3 h-3')}</span>`:''}
+    ${(!state.publishUpload && state.publishImg===k)?`<span class="absolute right-1.5 top-1.5 w-5 h-5 rounded-full bg-brand text-white flex items-center justify-center">${icon('check','w-3 h-3')}</span>`:''}
   </button>`).join('');
 }
 
 function pickImage(key){
   state.publishImg = key;
+  state.publishUpload = null;
+  refreshUploadSlot();
   const picker = document.getElementById('img-picker');
   if(picker) picker.innerHTML = pickerHTML();
   updatePublishPreview();
+}
+
+/* ---------------- 封面图上传 ---------------- */
+
+function uploadSlotHTML(){
+  const up = state.publishUpload;
+  if(!isOnline()){
+    return `<div class="rounded-xl border border-dashed border-black/10 bg-[#F7F7F8] py-7 text-center">
+      <div class="text-[12.5px] font-semibold text-black/55">离线预览模式下不能上传图片</div>
+      <div class="text-[10.5px] text-black/30 mt-1">连上后端后刷新页面，或先从下面图库挑一张</div>
+    </div>`;
+  }
+  if(!up){
+    return `<button type="button" onclick="document.getElementById('p-file').click()" class="w-full rounded-xl border-2 border-dashed border-black/10 bg-[#F7F7F8] py-7 flex flex-col items-center justify-center gap-1 transition hover:bg-black/[0.03]">
+      <span class="w-9 h-9 rounded-full bg-brand-soft text-brand flex items-center justify-center">${icon('plus','w-4 h-4')}</span>
+      <span class="text-[12.5px] font-semibold text-black/65">上传照片</span>
+      <span class="text-[10.5px] text-black/30">点这里选文件，或把图片拖进这个框</span>
+    </button>`;
+  }
+  return `<div class="flex items-center gap-3 rounded-xl border border-black/[0.07] bg-white p-3">
+    <img src="${up.url}" alt="" class="w-20 h-16 rounded-lg object-cover bg-[#EFEFF2] shrink-0" />
+    <div class="min-w-0 flex-1">
+      <div class="text-[12.5px] font-semibold truncate">${esc(up.name || '已上传的图片')}</div>
+      <div class="text-[10.5px] text-black/35 mt-0.5">${up.size ? (up.size/1024).toFixed(0) + ' KB · ' : ''}已上传，发布时作为封面</div>
+    </div>
+    <button type="button" onclick="clearUpload()" class="text-[11.5px] text-black/40 px-2 shrink-0">移除</button>
+  </div>`;
+}
+
+function refreshUploadSlot(){
+  const slot = document.getElementById('upload-slot');
+  if(slot) slot.innerHTML = uploadSlotHTML();
+  const picker = document.getElementById('img-picker');
+  if(picker) picker.innerHTML = pickerHTML();
+}
+
+function clearUpload(){
+  state.publishUpload = null;
+  refreshUploadSlot();
+  updatePublishPreview();
+}
+
+function onPickFile(input){
+  const file = input.files && input.files[0];
+  input.value = '';
+  if(file) uploadPublishImage(file);
+}
+
+async function uploadPublishImage(file){
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  if(allowed.indexOf(file.type) < 0){ toast('只支持 jpg / png / webp 图片', 'error'); return; }
+  if(file.size > 5 * 1024 * 1024){ toast('图片不能超过 5 MB', 'error'); return; }
+  if(!beginAction('upload')) return;
+  const slot = document.getElementById('upload-slot');
+  if(slot){
+    slot.innerHTML = `<div class="rounded-xl border border-dashed border-black/10 py-7 flex items-center justify-center text-[12px] text-black/40">正在上传…</div>`;
+  }
+  try{
+    const data = await uploadFile(file);
+    state.publishUpload = { url: data.url, name: file.name, size: data.size };
+    refreshUploadSlot();
+    updatePublishPreview();
+    toast('图片已上传');
+  }catch(err){
+    refreshUploadSlot();
+    reportError(err);
+  }finally{
+    endAction('upload');
+  }
+}
+
+/* multipart 上传不能走 requestOnce（它会强制 JSON body），这里单独一份 */
+async function uploadFile(file){
+  const fd = new FormData();
+  fd.append('file', file);
+  const headers = {};
+  if(TOKEN) headers.Authorization = 'Bearer ' + TOKEN;
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(), 20000);
+  let res;
+  try{
+    res = await fetch(API_BASE + '/uploads', { method:'POST', headers, body:fd, signal:controller.signal });
+  }catch(err){
+    throw new ApiError(err && err.name === 'AbortError' ? '上传超时' : '无法连接后端', 'NETWORK', 0, 'network');
+  }finally{
+    clearTimeout(timer);
+  }
+  const text = await res.text();
+  let json = null;
+  try{ json = text ? JSON.parse(text) : null; }
+  catch(e){ throw new ApiError('上传返回了非 JSON 数据（HTTP ' + res.status + '）', 'BAD_RESPONSE', res.status, 'bad_response'); }
+  if(!res.ok || !json || json.code !== 0){
+    if(res.status === 401) handleUnauthorized();
+    throw new ApiError((json && json.message) || ('上传失败（HTTP ' + res.status + '）'),
+                       json ? json.code : res.status * 100, res.status, 'api');
+  }
+  return json.data;
 }
 
 function attachPublish(){
@@ -2459,6 +2572,15 @@ function attachPublish(){
     const el = document.getElementById(id);
     if(el) el.addEventListener('change', updatePublishPreview);
   });
+  const slot = document.getElementById('upload-slot');
+  if(slot){
+    ['dragenter','dragover'].forEach(ev=>slot.addEventListener(ev, e=>{ e.preventDefault(); slot.classList.add('ring-2','ring-brand'); }));
+    ['dragleave','drop'].forEach(ev=>slot.addEventListener(ev, e=>{ e.preventDefault(); slot.classList.remove('ring-2','ring-brand'); }));
+    slot.addEventListener('drop', e=>{
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if(f) uploadPublishImage(f);
+    });
+  }
   updatePublishPreview();
 }
 
@@ -2472,7 +2594,7 @@ function updatePublishPreview(){
   const condition = document.getElementById('p-condition')?.value || '95新';
   el.innerHTML = `<div class="bg-white rounded-2xl border border-black/[0.06] overflow-hidden">
     <div class="relative aspect-[4/3] bg-[#EFEFF2]">
-      <img src="${IMG[state.publishImg]||''}" alt="" class="w-full h-full object-cover" />
+      <img src="${state.publishUpload ? state.publishUpload.url : (IMG[state.publishImg]||'')}" alt="" class="w-full h-full object-cover" />
       <span class="absolute left-3 top-3 px-2 py-0.5 rounded-md bg-white/90 text-[10.5px] font-semibold text-black/65">${esc(condition)}</span>
       ${donate?`<span class="absolute right-3 top-3 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-600 text-[10px] font-bold">捐赠</span>`:''}
     </div>
@@ -2509,7 +2631,9 @@ async function submitPublish(editId){
   if(!title){ toast('请填写商品标题', 'warn'); document.getElementById('p-title')?.focus(); return; }
   if(!donate && !(price>0)){ toast('请填写有效价格', 'warn'); document.getElementById('p-price')?.focus(); return; }
 
-  const data = { title, price, originalPrice: original, category, condition, desc: desc || '暂无描述', img: state.publishImg, mode };
+  const data = { title, price, originalPrice: original, category, condition, desc: desc || '暂无描述',
+                 img: state.publishUpload ? null : state.publishImg,
+                 imageUrl: state.publishUpload ? state.publishUpload.url : null, mode };
   const key = 'publish:' + (editId || 'new');
   if(!beginAction(key)) return;
 
@@ -2538,6 +2662,7 @@ async function submitPublish(editId){
     state.publishGroup = null;
     state.publishMode = 'sale';
     state.publishImg = 'i7';
+    state.publishUpload = null;
     endAction(key);
     return;
   }
@@ -2554,6 +2679,7 @@ async function submitPublish(editId){
     state.publishGroup = null;
     state.publishMode = 'sale';
     state.publishImg = 'i7';
+    state.publishUpload = null;
     await refreshOnline();
     toast(editId ? '修改已保存' : (donate ? '捐赠发布成功' : '发布成功'));
     if(item && item.id) navigate('#/item/' + item.id);
@@ -2719,7 +2845,7 @@ function profileItemCard(item){
   const donate = item.mode==='donate';
   return `<article onclick="location.hash='#/item/${item.id}'" class="group bg-white rounded-2xl overflow-hidden border border-black/[0.05] cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(0,0,0,0.08)]">
     <div class="relative aspect-[4/3] bg-[#EFEFF2] overflow-hidden">
-      <img src="${IMG[item.img]||''}" alt="${esc(item.title)}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.035]" />
+      <img src="${imgOf(item)}" alt="${esc(item.title)}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.035]" />
       <span class="absolute left-3 top-3 px-2 py-0.5 rounded-md bg-white/90 text-[10.5px] font-semibold text-black/60">${esc(item.condition)}</span>
       ${donate?`<span class="absolute right-3 top-3 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-600 text-[10px] font-bold">捐赠</span>`:''}
     </div>
