@@ -31,6 +31,7 @@ class ItemCreate(_Base):
     category: Category
     condition: Condition
     img: str | None = None
+    image_url: str | None = Field(default=None, alias="imageUrl", pattern=r"^/uploads/[A-Za-z0-9._-]+$")
     desc: str | None = Field(default=None, max_length=500)
     location: str | None = None
 
@@ -43,6 +44,7 @@ class ItemPatch(_Base):
     category: Category | None = None
     condition: Condition | None = None
     img: str | None = None
+    image_url: str | None = Field(default=None, alias="imageUrl", pattern=r"^/uploads/[A-Za-z0-9._-]+$")
     desc: str | None = Field(default=None, max_length=500)
     location: str | None = None
 

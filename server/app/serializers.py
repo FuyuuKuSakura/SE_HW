@@ -54,6 +54,7 @@ def item_out(row: Row | dict) -> dict:
         "category": r["category"],
         "condition": r["condition"],
         "img": r.get("img"),
+        "imageUrl": r.get("image_url"),
         "desc": r.get("description"),
         "location": r.get("location"),
         "status": r["status"],

@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS items (
   mode           TEXT NOT NULL CHECK (mode IN ('sale', 'donate')),
   category       TEXT NOT NULL,
   condition      TEXT NOT NULL CHECK (condition IN ('99新', '95新', '9成新', '8成新', '7成新')),
-  img            TEXT,
+  img            TEXT,            -- 内置图库键（i1…i33），老数据用
+  image_url      TEXT,            -- 用户上传图的相对路径 /uploads/xxx.jpg，优先于 img
   description    TEXT,            -- 对应接口里的 desc；desc 是 SQL 关键字，列名避开
   location       TEXT,
   status         TEXT NOT NULL DEFAULT 'on_sale'

@@ -26,6 +26,7 @@ from app.routers import (
     meta_routes,
     order_routes,
     seller_routes,
+    upload_routes,
 )
 
 REPO_DIR = os.path.dirname(BASE_DIR)
@@ -78,6 +79,12 @@ if os.path.isdir(ASSETS_DIR):
     app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
     app.mount("/app/assets", StaticFiles(directory=ASSETS_DIR), name="app-assets")
 
+# 用户上传的商品图。目录在启动时建好，挂载点和 /app 前缀各一份，兼容两种访问路径。
+UPLOADS_DIR = os.path.join(BASE_DIR, "uploads")
+os.makedirs(UPLOADS_DIR, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
+app.mount("/app/uploads", StaticFiles(directory=UPLOADS_DIR), name="app-uploads")
+
 API = "/api/v1"
 app.include_router(auth_routes.router, prefix=f"{API}/auth")
 app.include_router(item_routes.router, prefix=f"{API}/items")
@@ -86,6 +93,7 @@ app.include_router(comment_routes.comments_router, prefix=f"{API}/comments")
 app.include_router(order_routes.router, prefix=f"{API}/orders")
 app.include_router(seller_routes.router, prefix=API)
 app.include_router(meta_routes.router, prefix=API)
+app.include_router(upload_routes.router, prefix=API)
 
 
 @app.get("/", include_in_schema=False)

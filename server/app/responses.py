@@ -66,6 +66,7 @@ class ItemOut(_Base):
     category: str
     condition: str
     img: str | None = None
+    image_url: str | None = Field(default=None, alias="imageUrl")
     desc: str | None = None
     location: str | None = None
     status: str

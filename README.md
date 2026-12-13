@@ -214,7 +214,7 @@ CI 配置在 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，复用仓�
 
 - 密码不校验，token 使用固定演示密钥；不是生产级认证。
 - 单机 SQLite，无迁移框架、多实例和容量规划。
-- 图片是 `assets/` 下的内建图片标识（`i1`～`i33`），没有上传与对象存储。
+- 图片：可以上传自己的照片（`POST /api/v1/uploads`，jpg/png/webp ≤ 5 MB，落盘 `server/uploads/`），也可以从 `assets/` 的 33 张内建图里挑；没有对象存储和 CDN。
 - 没有支付、担保交易、物流、退款。
 - 没有 WebSocket / 轮询，双窗口验收需要手动刷新。
 - `/bootstrap` 返回全量用户、挂单、评论和评价，没有隐私脱敏，只适合演示规模。
